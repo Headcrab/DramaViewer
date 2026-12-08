@@ -3,6 +3,10 @@ package kz.shortdrama.viewer;
 import android.graphics.SurfaceTexture;
 import android.os.SystemClock;
 import android.view.Surface;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.TextView;
 
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
@@ -11,12 +15,14 @@ import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -25,6 +31,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 @UnstableApi
@@ -39,6 +46,46 @@ public class PlaybackTest {
         List<VibeSource.Drama> search = VibeSource.search("любовь", 1);
         assertFalse("Поиск не вернул результаты", search.isEmpty());
         assertFalse("Пустое название в результатах поиска", search.get(0).title.isEmpty());
+    }
+
+    @Test public void searchFindsMoboReelsWithAnotherCatalogSelected() throws Exception {
+        List<VibeSource.Drama> catalog = NartoSource.catalog("moboreels", "");
+        assertFalse("Подборка MoboReels пуста", catalog.isEmpty());
+        String title = catalog.get(0).title;
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                for (int i = 0; i < 2 && activity.findViewById(R.id.catalog_search) == null; i++) {
+                    activity.onBackPressed();
+                }
+                EditText query = activity.findViewById(R.id.catalog_search);
+                assertNotNull("Поле поиска не показано", query);
+                query.setText(title);
+            });
+            AtomicBoolean found = new AtomicBoolean();
+            long deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(30);
+            do {
+                scenario.onActivity(activity -> {
+                    ArrayList<View> matches = new ArrayList<>();
+                    activity.getWindow().getDecorView().findViewsWithText(matches, title, View.FIND_VIEWS_WITH_TEXT);
+                    for (View match : matches) {
+                        if (match instanceof EditText || !(match instanceof TextView)
+                                || !title.contentEquals(((TextView) match).getText())) continue;
+                        ViewGroup details = (ViewGroup) match.getParent();
+                        View provider = details.getChildAt(1);
+                        if (provider instanceof TextView && "MoboReels".contentEquals(((TextView) provider).getText())) {
+                            found.set(true);
+                            return;
+                        }
+                    }
+                });
+                if (!found.get()) SystemClock.sleep(200);
+            } while (!found.get() && SystemClock.elapsedRealtime() < deadline);
+            assertTrue("Общий поиск не показал сериал MoboReels: " + title, found.get());
+            scenario.onActivity(activity -> {
+                EditText query = activity.findViewById(R.id.catalog_search);
+                query.setText("");
+            });
+        }
     }
 
     @Test public void freeEpisodeRendersAndAdvances() throws Exception {

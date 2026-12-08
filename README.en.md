@@ -1,0 +1,41 @@
+# DramaViewer
+
+[Русский](README.md) · **English** · [简体中文](README.zh-CN.md)
+
+An Android app for finding and watching short dramas. Search by title, bookmark shows, and pick up from your watch history. The app interface is in Russian.
+
+## Install
+
+1. On your phone, sign in to GitHub with an account that has access to the repository. [Download the APK](https://github.com/Headcrab/DramaViewer/releases/latest)
+2. Under **Assets**, download `DramaViewer-*.apk` and open it. The app requires Android 8.0 or later.
+
+You can install the update over a previous build from this repository. Your bookmarks, watch history, and watched status carry over.
+
+## Use the app
+
+- **Find a show.** Search checks VibeShort, ReelShort, DramaWave, and MoboReels together. To browse one source, clear the search box and select its tab.
+- **Switch episodes.** Swipe up for the next episode or down for the previous one. The player remembers your autoplay setting.
+- **Control playback.** Tap the expand icon for full screen. Press and hold the video to play at 2×, then release to return to normal speed. The screen stays on during playback.
+- **Track what you watched.** An episode gets a check mark when it finishes. Use the icons above the search box to open bookmarks and watch history.
+
+Catalogs and episode availability depend on the source. A Russian title, especially on MoboReels, may come with audio in another language.
+
+## Cache and data usage
+
+| What is stored | How it works |
+| --- | --- |
+| Catalogs | The last downloaded selection opens offline. When you open a catalog more than 30 minutes after its last refresh, the app updates it in the background. Up to 5 MiB total, kept for up to 7 days. |
+| Video | Previously loaded portions can be reused. Up to 512 MiB, with portions removed after 7 days without use. Opening an episode still requires an internet connection to get the playback link. |
+| Next episode | While you watch, the app can preload about 10 seconds of the next episode. Preloading runs only on unmetered networks. |
+
+## Build from source
+
+Install JDK 17 or newer and Android SDK Platform 35. Set the SDK location in Android Studio or through `ANDROID_HOME`. Run this from the repository root.
+
+```sh
+./gradlew assembleDebug
+```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. On Windows, use `gradlew.bat assembleDebug`.
+
+To run instrumented tests, connect a device or start an emulator, then run `./gradlew connectedDebugAndroidTest`. Network tests depend on source availability. [Technical notes in Russian](memory/docs/project.md)

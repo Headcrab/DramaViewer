@@ -23,7 +23,7 @@ public final class ReelSource {
     private static final String BASE = "https://www.reelshort.com";
     private static final String EPISODE_API = "https://api.sansekai.my.id/api/reelshort/get-episode";
     private static final int MAX_RESPONSE = 8 * 1024 * 1024;
-    private static final int PAGE_SIZE = 12;
+    static final int PAGE_SIZE = 12;
     private static final Pattern NEXT = Pattern.compile(
             "<script\\s+id=\"__NEXT_DATA__\"[^>]*>(.*?)</script>", Pattern.DOTALL);
     private static final Pattern HREF = Pattern.compile("href=\"([^\"]+)\"");
@@ -35,7 +35,7 @@ public final class ReelSource {
         return page(loadCatalog(), page);
     }
 
-    private static List<VibeSource.Drama> loadCatalog() throws IOException {
+    static List<VibeSource.Drama> loadCatalog() throws IOException {
         String html = get("/ru");
         String shelfPath = null;
         Matcher shelves = Pattern.compile("href=\"([^\"]+)\"[^>]*>Русская озвучка</a>").matcher(html);

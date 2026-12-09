@@ -11,7 +11,7 @@ An Android app for finding and watching short dramas. Search by title, bookmark 
 
 To update, install the new APK over the previous version from this repository's releases. Your bookmarks, watch history, and watched markers carry over.
 
-Starting with **0.20.3**, BlinkDrama, SEZOOON, and FlexTV are removed from the catalog and search. Their bookmarks and history stay on your device and are hidden in the app.
+Entries for BlinkDrama, SEZOOON, and FlexTV from test builds stay on your device. The app hides them from bookmarks and watch history.
 
 ## Use the app
 

@@ -123,7 +123,7 @@ public class PlaybackTest {
     }
 
     @Test public void savedAndHistoryHideEntriesFromRemovedSources() throws Exception {
-        String[] sources = {"shortmax", "blinkdrama", "sezooon", "flextv"};
+        String[] sources = {"blinkdrama", "sezooon", "flextv", "shortmax"};
         JSONArray bookmarks = new JSONArray();
         JSONArray history = new JSONArray();
         for (int i = 0; i < sources.length; i++) {
@@ -132,20 +132,18 @@ public class PlaybackTest {
                     .put("title", "Сохранённый сериал " + sources[i])
                     .put("source", sources[i]);
             bookmarks.put(drama);
-            history.put(new JSONObject(drama.toString()).put("episode", 71 + i).put("finalEpisode", true));
+            history.put(new JSONObject(drama.toString()).put("episode", 71 + i).put("finalEpisode", i != 0));
         }
-        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            scenario.onActivity(activity -> {
-                for (int i = 0; i < 2 && activity.findViewById(R.id.catalog_search) == null; i++) {
-                    activity.onBackPressed();
-                }
-                assertNotNull("Каталог не открылся", activity.findViewById(R.id.catalog_search));
-                SharedPreferences preferences = activity.getPreferences(MainActivity.MODE_PRIVATE);
-                String oldBookmarks = preferences.getString("bookmarks", null);
-                String oldHistory = preferences.getString("history", null);
-                try {
-                    assertTrue(preferences.edit().putString("bookmarks", bookmarks.toString())
-                            .putString("history", history.toString()).commit());
+        SharedPreferences preferences = InstrumentationRegistry.getInstrumentation().getTargetContext()
+                .getSharedPreferences(MainActivity.class.getName(), MainActivity.MODE_PRIVATE);
+        String oldBookmarks = preferences.getString("bookmarks", null);
+        String oldHistory = preferences.getString("history", null);
+        try {
+            assertTrue(preferences.edit().putString("bookmarks", bookmarks.toString())
+                    .putString("history", history.toString()).commit());
+            try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+                scenario.onActivity(activity -> {
+                    assertNotNull("При запуске открылся снятый источник", activity.findViewById(R.id.catalog_search));
                     View root = activity.getWindow().getDecorView();
                     for (String section : new String[]{"Закладки", "История просмотра"}) {
                         View button = findViewWithDescription(root, section);
@@ -153,14 +151,15 @@ public class PlaybackTest {
                         assertTrue(button.performClick());
                         ArrayList<View> matches = new ArrayList<>();
                         for (int i = 0; i < sources.length; i++) {
+                            int expected = "shortmax".equals(sources[i]) ? 1 : 0;
                             String title = "Сохранённый сериал " + sources[i];
                             root.findViewsWithText(matches, title, View.FIND_VIEWS_WITH_TEXT);
-                            assertEquals(section + ": " + title, i == 0 ? 1 : 0, matches.size());
+                            assertEquals(section + ": " + title, expected, matches.size());
                             matches.clear();
                             if (section.equals("История просмотра")) {
                                 String episode = "Серия " + (71 + i);
                                 root.findViewsWithText(matches, episode, View.FIND_VIEWS_WITH_TEXT);
-                                assertEquals(section + ": " + episode, i == 0 ? 1 : 0, matches.size());
+                                assertEquals(section + ": " + episode, expected, matches.size());
                                 matches.clear();
                             }
                         }
@@ -168,11 +167,11 @@ public class PlaybackTest {
                         assertNotNull("Нет кнопки возврата", back);
                         assertTrue(back.performClick());
                     }
-                } finally {
-                    assertTrue(preferences.edit().putString("bookmarks", oldBookmarks)
-                            .putString("history", oldHistory).commit());
-                }
-            });
+                });
+            }
+        } finally {
+            assertTrue(preferences.edit().putString("bookmarks", oldBookmarks)
+                    .putString("history", oldHistory).commit());
         }
     }
 

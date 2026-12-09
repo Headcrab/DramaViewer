@@ -131,7 +131,8 @@ public final class MainActivity extends Activity {
         JSONArray history = history();
         JSONObject last = history.optJSONObject(0);
         if (state == null && last != null && !last.optBoolean("finalEpisode") && last.optInt("episode") > 0) {
-            showDrama(dramaFromJson(last), last.optInt("episode"));
+            VibeSource.Drama drama = dramaFromJson(last);
+            if (isHistorySource(drama.source)) showDrama(drama, last.optInt("episode"));
         }
     }
 
@@ -652,6 +653,10 @@ public final class MainActivity extends Activity {
         catch (Exception ignored) { return new JSONArray(); }
     }
 
+    private static boolean isHistorySource(String provider) {
+        return CATALOG_SOURCES.contains(provider) || "dramabox".equals(provider);
+    }
+
     private String watchedEpisodesKey(VibeSource.Drama drama) {
         return "watched_episodes_" + drama.source + ":" + drama.id;
     }
@@ -716,7 +721,7 @@ public final class MainActivity extends Activity {
             JSONObject item = items.optJSONObject(i);
             if (item == null) continue;
             VibeSource.Drama drama = dramaFromJson(item);
-            if (!CATALOG_SOURCES.contains(drama.source) && !"dramabox".equals(drama.source)) continue;
+            if (!isHistorySource(drama.source)) continue;
             list.addView(text("Серия " + item.optInt("episode"), 12, MUTED, false));
             addDrama(list, drama);
         }

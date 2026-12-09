@@ -50,11 +50,13 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -67,7 +69,8 @@ public final class MainActivity extends Activity {
     private static final int SURFACE = Color.rgb(28, 31, 44);
     private static final int MUTED = Color.rgb(174, 178, 193);
     private static final int ACCENT = Color.rgb(162, 150, 255);
-    private static final String[] CATALOG_SOURCES = {"vibeshort", "reelshort", "dramawave", "moboreels"};
+    private static final List<String> CATALOG_SOURCES = Arrays.asList(
+            "vibeshort", "reelshort", "dramawave", "moboreels", "shortmax");
     private final ExecutorService io = Executors.newFixedThreadPool(4);
     private final ExecutorService imageIo = Executors.newFixedThreadPool(3);
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -243,7 +246,6 @@ public final class MainActivity extends Activity {
         controls.addView(searchBar);
 
         HorizontalScrollView sourceStrip = new HorizontalScrollView(this);
-        sourceStrip.setHorizontalScrollBarEnabled(false);
         sourceStrip.setFillViewport(true);
         sourceStrip.setVisibility(query.isEmpty() ? View.VISIBLE : View.GONE);
         LinearLayout sources = new LinearLayout(this);
@@ -300,6 +302,7 @@ public final class MainActivity extends Activity {
             case "dramawave": return "DramaWave";
             case "moboreels": return "MoboReels";
             case "dramabox": return "DramaBox";
+            case "shortmax": return "ShortMax";
             default: return "VibeShort";
         }
     }
@@ -390,6 +393,7 @@ public final class MainActivity extends Activity {
     }
 
     private List<VibeSource.Drama> browseCatalog(String provider) throws java.io.IOException {
+        if (OfficialCatalog.supports(provider)) return OfficialCatalog.load(provider);
         switch (provider) {
             case "reelshort":
                 return ReelSource.loadCatalog();
@@ -410,11 +414,15 @@ public final class MainActivity extends Activity {
     }
 
     private void appendBrowseRows(int first) {
-        int limit = source.equals("reelshort") ? visibleCatalogRows : catalogSnapshot.dramas.size();
+        int limit = hasPagedCatalog() ? visibleCatalogRows : catalogSnapshot.dramas.size();
         for (int i = first; i < Math.min(limit, catalogSnapshot.dramas.size()); i++) {
             VibeSource.Drama drama = catalogSnapshot.dramas.get(i);
             if (results.putIfAbsent(drama.source + ":" + drama.id, drama) == null) addDrama(resultList, drama);
         }
+    }
+
+    private boolean hasPagedCatalog() {
+        return source.equals("reelshort") || OfficialCatalog.supports(source);
     }
 
     private void cancelCatalogRequests() {
@@ -451,6 +459,7 @@ public final class MainActivity extends Activity {
     }
 
     private List<VibeSource.Drama> catalogPage(String provider, String currentQuery, int page) throws java.io.IOException {
+        if (OfficialCatalog.supports(provider)) return searchOfficialCatalog(provider, currentQuery);
         switch (provider) {
             case "reelshort":
                 return currentQuery.isEmpty() ? ReelSource.catalog(page) : ReelSource.search(currentQuery, page);
@@ -461,6 +470,31 @@ public final class MainActivity extends Activity {
             default:
                 return currentQuery.isEmpty() ? VibeSource.catalog(page) : VibeSource.search(currentQuery, page);
         }
+    }
+
+    private List<VibeSource.Drama> searchOfficialCatalog(String provider, String text) throws IOException {
+        long now = System.currentTimeMillis();
+        CatalogCache.Snapshot saved = catalogCache.read(provider, now);
+        List<VibeSource.Drama> dramas;
+        if (saved != null && saved.isFresh(now)) {
+            dramas = saved.dramas;
+        } else {
+            try {
+                dramas = OfficialCatalog.load(provider);
+                if (!Thread.currentThread().isInterrupted()) {
+                    catalogCache.write(provider, new CatalogCache.Snapshot(dramas, System.currentTimeMillis()));
+                }
+            } catch (IOException unavailable) {
+                if (saved == null) throw unavailable;
+                dramas = saved.dramas;
+            }
+        }
+        String query = text.toLowerCase(Locale.ROOT);
+        List<VibeSource.Drama> matches = new ArrayList<>();
+        for (VibeSource.Drama drama : dramas) {
+            if (drama.title.toLowerCase(Locale.ROOT).contains(query)) matches.add(drama);
+        }
+        return matches;
     }
 
     private void acceptCatalogPage(int request, String provider, int page, String currentQuery,
@@ -498,6 +532,9 @@ public final class MainActivity extends Activity {
         } else if (source.equals("moboreels")) {
             body.addView(text("Названия переведены. Язык озвучки может отличаться.", 13, MUTED, false));
             addGap(body, 6);
+        } else if (OfficialCatalog.supports(source)) {
+            body.addView(text(OfficialCatalog.languageNote(source), 13, MUTED, false));
+            addGap(body, 6);
         }
         resultList = column();
         body.addView(resultList);
@@ -522,7 +559,7 @@ public final class MainActivity extends Activity {
             } else if (results.isEmpty()) {
                 resultFooter.addView(text("Ничего не найдено", 13, MUTED, false));
             }
-            if (source.equals("reelshort") && catalogSnapshot != null
+            if (hasPagedCatalog() && catalogSnapshot != null
                     && visibleCatalogRows < catalogSnapshot.dramas.size()) {
                 showMoreCatalogResults();
             }
@@ -675,13 +712,15 @@ public final class MainActivity extends Activity {
         scroll.addView(list);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         JSONArray items = history();
-        if (items.length() == 0) list.addView(text("Просмотренные сериалы появятся здесь.", 15, MUTED, false));
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i);
             if (item == null) continue;
+            VibeSource.Drama drama = dramaFromJson(item);
+            if (!CATALOG_SOURCES.contains(drama.source) && !"dramabox".equals(drama.source)) continue;
             list.addView(text("Серия " + item.optInt("episode"), 12, MUTED, false));
-            addDrama(list, dramaFromJson(item));
+            addDrama(list, drama);
         }
+        if (list.getChildCount() == 0) list.addView(text("Просмотренные сериалы появятся здесь.", 15, MUTED, false));
     }
 
     private boolean isSaved(VibeSource.Drama drama) {
@@ -735,12 +774,13 @@ public final class MainActivity extends Activity {
         scroll.addView(list);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         JSONArray items = saved();
-        if (items.length() == 0) list.addView(text("Здесь появятся сохранённые сериалы.", 15, MUTED, false));
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i);
-            if (item == null || item.optString("source").equals("dramabox")) continue;
-            addDrama(list, dramaFromJson(item));
+            if (item == null) continue;
+            VibeSource.Drama drama = dramaFromJson(item);
+            if (CATALOG_SOURCES.contains(drama.source)) addDrama(list, drama);
         }
+        if (list.getChildCount() == 0) list.addView(text("Здесь появятся сохранённые сериалы.", 15, MUTED, false));
     }
 
     private void showDrama(VibeSource.Drama drama) { showDrama(drama, 0); }
@@ -775,22 +815,26 @@ public final class MainActivity extends Activity {
         TextView message = text("Загрузка серий…", 14, MUTED, false);
         details.addView(message);
         int request = generation;
+        boolean official = OfficialCatalog.supports(drama.source);
         io.execute(() -> {
             try {
-                List<VibeSource.Episode> episodes = drama.source.equals("reelshort") ? ReelSource.episodes(drama)
+                List<VibeSource.Episode> episodes = official ? OfficialCatalog.episodes(drama)
+                        : drama.source.equals("reelshort") ? ReelSource.episodes(drama)
                         : drama.source.equals("vibeshort") ? VibeSource.episodes(drama) : NartoSource.episodes(drama);
                 main.post(() -> {
                     if (request != generation || !section.equals("drama")) return;
-                    if (episodes.isEmpty()) message.setText("Серии не найдены.");
-                    else message.setVisibility(View.GONE);
                     episodeNumbers.clear();
+                    if (episodes.isEmpty()) {
+                        message.setText("Серии не найдены.");
+                        return;
+                    }
+                    message.setVisibility(View.GONE);
                     for (VibeSource.Episode episode : episodes) episodeNumbers.add(episode.number);
                     int resumeIndex = episodeNumbers.indexOf(resumeEpisode);
                     if (resumeIndex >= 0 && resumeIndex < episodeNumbers.size() - 1) {
                         play(drama, resumeEpisode);
                         return;
                     }
-                    if (episodes.isEmpty()) return;
                     GridLayout episodeGrid = new GridLayout(this);
                     int columns = Math.max(1, Math.min(8, (getResources().getConfiguration().screenWidthDp - 32) / 60));
                     episodeGrid.setColumnCount(columns);
@@ -799,8 +843,15 @@ public final class MainActivity extends Activity {
                     for (VibeSource.Episode episode : episodes) {
                         String number = Integer.toString(episode.number);
                         boolean completed = watched.contains(number);
+                        boolean paid = !episode.isFree
+                                && !drama.source.equals("dramawave")
+                                && !drama.source.equals("moboreels");
+                        FrameLayout cell = new FrameLayout(this);
                         Button entry = button(number);
-                        entry.setContentDescription("Серия " + number + (completed ? ", просмотрена" : ""));
+                        entry.setStateListAnimator(null);
+                        entry.setContentDescription("Серия " + number
+                                + (paid ? ", платная" : "")
+                                + (completed ? ", просмотрена" : ""));
                         if (completed) {
                             entry.setTextColor(ACCENT);
                             entry.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_watched, 0, 0, 0);
@@ -811,12 +862,21 @@ public final class MainActivity extends Activity {
                         entry.setMinimumWidth(0);
                         entry.setPadding(dp(4), 0, dp(4), 0);
                         entry.setOnClickListener(v -> play(drama, episode.number));
+                        cell.addView(entry, new FrameLayout.LayoutParams(-1, -1));
+                        if (paid) {
+                            TextView badge = text("$", 10, Color.rgb(245, 200, 92), true);
+                            badge.setPadding(0, dp(2), dp(5), 0);
+                            badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                            badge.setClickable(false);
+                            badge.setFocusable(false);
+                            cell.addView(badge, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END));
+                        }
                         GridLayout.LayoutParams params = new GridLayout.LayoutParams(
                                 GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
                         params.width = 0;
                         params.height = dp(48);
                         params.setMargins(0, 0, dp(5), dp(5));
-                        episodeGrid.addView(entry, params);
+                        episodeGrid.addView(cell, params);
                     }
                     details.addView(episodeGrid, new LinearLayout.LayoutParams(-1, -2));
                 });
@@ -841,6 +901,9 @@ public final class MainActivity extends Activity {
 
     private Uri episodeUri(VibeSource.Drama drama, int number, boolean reserve, boolean confirmedRussian)
             throws IOException {
+        if (OfficialCatalog.supports(drama.source)) {
+            return Uri.parse(OfficialCatalog.stream(drama, number, reserve, confirmedRussian));
+        }
         switch (drama.source) {
             case "reelshort":
                 return Uri.parse(reserve ? ReelSource.nartoStream(drama, number, true) : ReelSource.stream(drama, number));
@@ -874,15 +937,18 @@ public final class MainActivity extends Activity {
         retry.setVisibility(View.GONE);
         retry.setOnClickListener(v -> play(drama, number));
         root.addView(retry, new LinearLayout.LayoutParams(-1, dp(40)));
-        boolean confirmedRussian = drama.source.equals("vibeshort")
-                && getPreferences(MODE_PRIVATE).getBoolean("russian_audio_" + drama.id, false);
+        String russianKey = drama.source.equals("vibeshort")
+                ? "russian_audio_" + drama.id : "russian_audio_" + drama.source + "_" + drama.id;
+        boolean supportsConfirmRussian = drama.source.equals("vibeshort") || drama.source.equals("shortmax");
+        boolean confirmedRussian = supportsConfirmRussian
+                && getPreferences(MODE_PRIVATE).getBoolean(russianKey, false);
         String lowerTitle = drama.title.toLowerCase(java.util.Locale.ROOT);
-        boolean canConfirmRussian = drama.source.equals("vibeshort") && !confirmedRussian
+        boolean canConfirmRussian = supportsConfirmRussian && !confirmedRussian
                 && !lowerTitle.contains("дубляж") && !lowerTitle.contains("озвучка");
         Button confirmRussian = button("Первые серии на русском — попробовать");
         confirmRussian.setVisibility(View.GONE);
         confirmRussian.setOnClickListener(v -> {
-            getPreferences(MODE_PRIVATE).edit().putBoolean("russian_audio_" + drama.id, true).apply();
+            getPreferences(MODE_PRIVATE).edit().putBoolean(russianKey, true).apply();
             play(drama, number);
         });
         root.addView(confirmRussian, new LinearLayout.LayoutParams(-1, dp(48)));
@@ -1084,7 +1150,7 @@ public final class MainActivity extends Activity {
                             if (request != generation || !section.equals("player")) return;
                             restorePlaybackSpeed();
                             message.setVisibility(View.VISIBLE);
-                            if ((drama.source.equals("reelshort") || drama.source.equals("vibeshort") || drama.source.equals("dramawave") || drama.source.equals("moboreels")) && !useReserve) {
+                            if (!useReserve) {
                                 message.setText("Пробуем получить видео заново…");
                                 main.post(() -> { if (request == generation && section.equals("player")) play(drama, number, true); });
                             } else {

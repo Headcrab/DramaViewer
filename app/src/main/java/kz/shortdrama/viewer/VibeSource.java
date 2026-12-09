@@ -26,7 +26,6 @@ import java.util.regex.Pattern;
 /** Public VibeShort catalog and free episodes. Call all network methods off the UI thread. */
 public final class VibeSource {
     private static final String BASE = "https://www.vibeshort.live";
-    private static final String ALTERNATIVE = "https://vibeshort.org/api/vibeshort/watch/";
     private static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
     private VibeSource() {}
@@ -259,9 +258,17 @@ public final class VibeSource {
         }
     }
 
-    private static String alternativeStream(String id, int number) throws IOException {
+    static String alternativeStream(String id, int number) throws IOException {
+        return alternativeStream("vibeshort", id, number);
+    }
+
+    static String alternativeStream(String platform, String id, int number) throws IOException {
+        if (!"vibeshort".equals(platform) && !"shortmax".equals(platform)) {
+            throw new IOException("Неизвестный источник");
+        }
         try {
-            JSONObject response = new JSONObject(getUrl(ALTERNATIVE + id + "/" + number + "?lang=ru"));
+            JSONObject response = new JSONObject(getUrl(
+                    "https://vibeshort.org/api/" + platform + "/watch/" + id + "/" + number + "?lang=ru"));
             if (response.optInt("code") != 200) throw new IOException("Источник не предоставил эту серию");
             JSONObject data = response.optJSONObject("data");
             Uri wrapper = Uri.parse(data == null ? "" : data.optString("url", ""));

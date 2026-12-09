@@ -15,6 +15,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -52,10 +53,11 @@ public final class VideoDataSource implements DataSource {
 
     @Override public long open(DataSpec spec) throws IOException {
         segment = null;
-        if (!isVibeSegment(spec)) return upstream.open(spec);
+        DataSpec requestSpec = withRequiredHeaders(spec);
+        if (!isEncryptedSegment(requestSpec)) return upstream.open(requestSpec);
 
         // The requested byte range refers to decoded data, not the encrypted transfer.
-        DataSpec full = spec.buildUpon().setPosition(0).setLength(C.LENGTH_UNSET).build();
+        DataSpec full = requestSpec.buildUpon().setPosition(0).setLength(C.LENGTH_UNSET).build();
         try {
             long contentLength = upstream.open(full);
             if (contentLength > MAX_SEGMENT_LENGTH) throw new IOException("Видеосегмент слишком велик");
@@ -69,14 +71,14 @@ public final class VideoDataSource implements DataSource {
                 }
                 output.write(buffer, 0, count);
             }
-            segment = decode(output.toByteArray(), spec.uri.getPath().contains("/hls-encrypted-full/"));
-            if (spec.position > segment.length) {
+            segment = decode(output.toByteArray(), requestSpec.uri.getPath().contains("/hls-encrypted-full/"));
+            if (requestSpec.position > segment.length) {
                 throw new DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE);
             }
-            position = (int) spec.position;
+            position = (int) requestSpec.position;
             remaining = segment.length - position;
-            if (spec.length != C.LENGTH_UNSET) remaining = (int) Math.min(remaining, spec.length);
-            return spec.length == C.LENGTH_UNSET ? remaining : spec.length;
+            if (requestSpec.length != C.LENGTH_UNSET) remaining = (int) Math.min(remaining, requestSpec.length);
+            return requestSpec.length == C.LENGTH_UNSET ? remaining : requestSpec.length;
         } catch (IOException | RuntimeException error) {
             try {
                 upstream.close();
@@ -114,16 +116,35 @@ public final class VideoDataSource implements DataSource {
         upstream.close();
     }
 
-    private static boolean isVibeSegment(DataSpec spec) {
+    private static boolean isShortMaxEncrypted(DataSpec spec) {
         Uri uri = spec.uri;
         String host = uri.getHost();
         String path = uri.getPath();
         if (host == null || path == null || !"https".equalsIgnoreCase(uri.getScheme())
                 || spec.httpMethod != DataSpec.HTTP_METHOD_GET) return false;
         host = host.toLowerCase(Locale.ROOT);
-        return (host.equals("vibeshort.live") || host.endsWith(".vibeshort.live"))
-                && path.endsWith(".ts")
+        return (host.equals("shorttv.live") || host.endsWith(".shorttv.live"))
                 && (path.contains("/hls-encrypted/") || path.contains("/hls-encrypted-full/"));
+    }
+
+    private static DataSpec withRequiredHeaders(DataSpec spec) {
+        if (!isShortMaxEncrypted(spec) || spec.httpRequestHeaders.containsKey("Referer")) return spec;
+        Map<String, String> headers = new HashMap<>(spec.httpRequestHeaders);
+        headers.put("Referer", "https://www.shorttv.live/");
+        return spec.buildUpon().setHttpRequestHeaders(headers).build();
+    }
+
+    private static boolean isEncryptedSegment(DataSpec spec) {
+        Uri uri = spec.uri;
+        String host = uri.getHost();
+        String path = uri.getPath();
+        if (host == null || path == null || !"https".equalsIgnoreCase(uri.getScheme())
+                || spec.httpMethod != DataSpec.HTTP_METHOD_GET) return false;
+        host = host.toLowerCase(Locale.ROOT);
+        return path.endsWith(".ts")
+                && (path.contains("/hls-encrypted/") || path.contains("/hls-encrypted-full/"))
+                && (host.equals("vibeshort.live") || host.endsWith(".vibeshort.live")
+                || host.equals("shorttv.live") || host.endsWith(".shorttv.live"));
     }
 
     private static byte[] decode(byte[] input, boolean full) throws IOException {

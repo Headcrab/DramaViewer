@@ -6,19 +6,23 @@ An Android app for finding and watching short dramas. Search by title, bookmark 
 
 ## Install
 
-1. On your phone, sign in to GitHub with an account that has access to the repository. [Download the APK](https://github.com/Headcrab/DramaViewer/releases/latest)
-2. Under **Assets**, download `DramaViewer-*.apk` and open it. The app requires Android 8.0 or later.
+1. On your phone, sign in to GitHub with an account that has access to the private repository. [Open the latest release](https://github.com/Headcrab/DramaViewer/releases/latest)
+2. Under **Assets**, download and open `DramaViewer-*.apk`. The app requires Android 8.0 or later. On first install, Android may ask you to allow installs from the app you opened the APK with.
 
-You can install the update over a previous build from this repository. Your bookmarks, watch history, and watched status carry over.
+To update, install the new APK over the previous version from this repository's releases. Your bookmarks, watch history, and watched markers carry over.
+
+Starting with **0.20.3**, BlinkDrama, SEZOOON, and FlexTV are removed from the catalog and search. Their bookmarks and history stay on your device and are hidden in the app.
 
 ## Use the app
 
-- **Find a show.** Search checks VibeShort, ReelShort, DramaWave, and MoboReels together. To browse one source, clear the search box and select its tab.
-- **Switch episodes.** Swipe up for the next episode or down for the previous one. The player remembers your autoplay setting.
+- **Find a show.** Search by title across VibeShort, ReelShort, DramaWave, MoboReels, and ShortMax. To browse one catalog, clear the search box and select its tab.
+- **Switch episodes.** Swipe up on the video for the next episode or down for the previous one. The player remembers your autoplay setting.
 - **Control playback.** Tap the expand icon for full screen. Press and hold the video to play at 2×, then release to return to normal speed. The screen stays on during playback.
 - **Track what you watched.** An episode gets a check mark when it finishes. Use the icons above the search box to open bookmarks and watch history.
 
-Catalogs and episode availability depend on the source. A Russian title, especially on MoboReels, may come with audio in another language.
+Available episodes play in DramaViewer. A **$** means the source lists an episode as paid. Playback availability depends on the source. Swipe sideways across the tabs to see more sources.
+
+ShortMax shows the provider's dubbing labels. A Russian title may come with audio in another language.
 
 ## Cache and data usage
 

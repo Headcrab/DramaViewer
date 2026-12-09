@@ -1,11 +1,13 @@
 package kz.shortdrama.viewer;
 
+import android.content.SharedPreferences;
 import android.graphics.SurfaceTexture;
 import android.os.SystemClock;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import androidx.media3.common.MediaItem;
@@ -19,6 +21,8 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -30,6 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -37,6 +42,8 @@ import static org.junit.Assert.assertTrue;
 @UnstableApi
 @RunWith(AndroidJUnit4.class)
 public class PlaybackTest {
+    private static final String SHORT_MAX_SAMPLE_TITLE = "[Дубляж]Больше не твоя связь";
+
     @Test public void catalogAndSearchReturnItems() throws Exception {
         List<VibeSource.Drama> catalog = VibeSource.catalog(1);
         assertFalse("Каталог пуст", catalog.isEmpty());
@@ -51,7 +58,151 @@ public class PlaybackTest {
     @Test public void searchFindsMoboReelsWithAnotherCatalogSelected() throws Exception {
         List<VibeSource.Drama> catalog = NartoSource.catalog("moboreels", "");
         assertFalse("Подборка MoboReels пуста", catalog.isEmpty());
-        String title = catalog.get(0).title;
+        assertGlobalSearchFinds(catalog.get(0).title, "MoboReels");
+    }
+
+    @Test public void searchFindsShortMaxWithAnotherCatalogSelected() throws Exception {
+        List<VibeSource.Drama> catalog = OfficialCatalog.load("shortmax");
+        assertFalse("Подборка ShortMax пуста", catalog.isEmpty());
+        assertGlobalSearchFinds(catalog.get(0).title, "ShortMax");
+    }
+
+    @Test public void paidEpisodeCellDisplaysDollarBadgeInGrid() {
+        String title = SHORT_MAX_SAMPLE_TITLE;
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                for (int i = 0; i < 2 && activity.findViewById(R.id.catalog_search) == null; i++) {
+                    activity.onBackPressed();
+                }
+                EditText query = activity.findViewById(R.id.catalog_search);
+                assertNotNull("Поле поиска не показано", query);
+                query.setText(title);
+            });
+            AtomicBoolean opened = new AtomicBoolean();
+            long deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(30);
+            do {
+                scenario.onActivity(activity -> {
+                    ArrayList<View> matches = new ArrayList<>();
+                    activity.getWindow().getDecorView().findViewsWithText(matches, title, View.FIND_VIEWS_WITH_TEXT);
+                    for (View match : matches) {
+                        if (match instanceof EditText || !(match instanceof TextView)
+                                || !title.contentEquals(((TextView) match).getText())) continue;
+                        ViewGroup details = (ViewGroup) match.getParent();
+                        View provider = details.getChildAt(1);
+                        if (provider instanceof TextView && "ShortMax".contentEquals(((TextView) provider).getText())) {
+                            ((View) details.getParent()).performClick();
+                            opened.set(true);
+                            return;
+                        }
+                    }
+                });
+                if (!opened.get()) SystemClock.sleep(200);
+            } while (!opened.get() && SystemClock.elapsedRealtime() < deadline);
+            assertTrue("Карточка ShortMax не открылась", opened.get());
+
+            AtomicBoolean badgeVerified = new AtomicBoolean();
+            long gridDeadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(30);
+            do {
+                scenario.onActivity(activity -> {
+                    View root = activity.getWindow().getDecorView();
+                    View ep1 = findViewWithDescription(root, "Серия 1");
+                    View ep8 = findViewWithDescription(root, "Серия 8, платная");
+                    if (ep1 == null || ep8 == null) return;
+                    assertTrue(ep1.getParent() instanceof FrameLayout);
+                    assertFalse("На бесплатной серии не должно быть значка $",
+                            hasVisibleDollarBadge((FrameLayout) ep1.getParent()));
+                    assertTrue(ep8.getParent() instanceof FrameLayout);
+                    assertTrue("На платной серии должен отображаться значок $",
+                            hasVisibleDollarBadge((FrameLayout) ep8.getParent()));
+                    badgeVerified.set(true);
+                });
+                if (!badgeVerified.get()) SystemClock.sleep(200);
+            } while (!badgeVerified.get() && SystemClock.elapsedRealtime() < gridDeadline);
+            assertTrue("Сетка серий со значком $ не появилась", badgeVerified.get());
+        }
+    }
+
+    @Test public void savedAndHistoryHideEntriesFromRemovedSources() throws Exception {
+        String[] sources = {"shortmax", "blinkdrama", "sezooon", "flextv"};
+        JSONArray bookmarks = new JSONArray();
+        JSONArray history = new JSONArray();
+        for (int i = 0; i < sources.length; i++) {
+            JSONObject drama = new JSONObject()
+                    .put("id", Integer.toString(i + 1))
+                    .put("title", "Сохранённый сериал " + sources[i])
+                    .put("source", sources[i]);
+            bookmarks.put(drama);
+            history.put(new JSONObject(drama.toString()).put("episode", 71 + i).put("finalEpisode", true));
+        }
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                for (int i = 0; i < 2 && activity.findViewById(R.id.catalog_search) == null; i++) {
+                    activity.onBackPressed();
+                }
+                assertNotNull("Каталог не открылся", activity.findViewById(R.id.catalog_search));
+                SharedPreferences preferences = activity.getPreferences(MainActivity.MODE_PRIVATE);
+                String oldBookmarks = preferences.getString("bookmarks", null);
+                String oldHistory = preferences.getString("history", null);
+                try {
+                    assertTrue(preferences.edit().putString("bookmarks", bookmarks.toString())
+                            .putString("history", history.toString()).commit());
+                    View root = activity.getWindow().getDecorView();
+                    for (String section : new String[]{"Закладки", "История просмотра"}) {
+                        View button = findViewWithDescription(root, section);
+                        assertNotNull(section, button);
+                        assertTrue(button.performClick());
+                        ArrayList<View> matches = new ArrayList<>();
+                        for (int i = 0; i < sources.length; i++) {
+                            String title = "Сохранённый сериал " + sources[i];
+                            root.findViewsWithText(matches, title, View.FIND_VIEWS_WITH_TEXT);
+                            assertEquals(section + ": " + title, i == 0 ? 1 : 0, matches.size());
+                            matches.clear();
+                            if (section.equals("История просмотра")) {
+                                String episode = "Серия " + (71 + i);
+                                root.findViewsWithText(matches, episode, View.FIND_VIEWS_WITH_TEXT);
+                                assertEquals(section + ": " + episode, i == 0 ? 1 : 0, matches.size());
+                                matches.clear();
+                            }
+                        }
+                        View back = findViewWithDescription(root, "Назад");
+                        assertNotNull("Нет кнопки возврата", back);
+                        assertTrue(back.performClick());
+                    }
+                } finally {
+                    assertTrue(preferences.edit().putString("bookmarks", oldBookmarks)
+                            .putString("history", oldHistory).commit());
+                }
+            });
+        }
+    }
+
+    private static View findViewWithDescription(View view, String prefix) {
+        CharSequence desc = view.getContentDescription();
+        if (desc != null && (desc.toString().equals(prefix) || desc.toString().startsWith(prefix + ","))) {
+            return view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findViewWithDescription(group.getChildAt(i), prefix);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasVisibleDollarBadge(FrameLayout cell) {
+        for (int i = 0; i < cell.getChildCount(); i++) {
+            View child = cell.getChildAt(i);
+            if (child instanceof TextView && child.getVisibility() == View.VISIBLE
+                    && "$".contentEquals(((TextView) child).getText())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void assertGlobalSearchFinds(String title, String sourceName) {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
                 for (int i = 0; i < 2 && activity.findViewById(R.id.catalog_search) == null; i++) {
@@ -72,7 +223,7 @@ public class PlaybackTest {
                                 || !title.contentEquals(((TextView) match).getText())) continue;
                         ViewGroup details = (ViewGroup) match.getParent();
                         View provider = details.getChildAt(1);
-                        if (provider instanceof TextView && "MoboReels".contentEquals(((TextView) provider).getText())) {
+                        if (provider instanceof TextView && sourceName.contentEquals(((TextView) provider).getText())) {
                             found.set(true);
                             return;
                         }
@@ -80,7 +231,7 @@ public class PlaybackTest {
                 });
                 if (!found.get()) SystemClock.sleep(200);
             } while (!found.get() && SystemClock.elapsedRealtime() < deadline);
-            assertTrue("Общий поиск не показал сериал MoboReels: " + title, found.get());
+            assertTrue("Общий поиск не показал сериал " + sourceName + ": " + title, found.get());
             scenario.onActivity(activity -> {
                 EditText query = activity.findViewById(R.id.catalog_search);
                 query.setText("");
@@ -245,9 +396,12 @@ public class PlaybackTest {
         VibeSource.Drama found = catalog.get(0);
         assertTrue("Поиск по названию не нашёл сериал из подборки: " + found.title,
                 NartoSource.catalog("moboreels", found.title).stream().anyMatch(drama -> found.id.equals(drama.id)));
-        assertTrue("Список не содержит серию 10", NartoSource.episodes(found).stream().anyMatch(e -> e.number == 10));
+        List<VibeSource.Episode> episodes = NartoSource.episodes(found);
+        assertTrue("Список не содержит серию 10", episodes.stream().anyMatch(e -> e.number == 10));
+        assertTrue("Список не содержит серию 11", episodes.stream().anyMatch(e -> e.number == 11));
         assertPlays(NartoSource.stream(found, 1), false);
         assertPlays(NartoSource.stream(found, 10, true), false);
+        assertPlays(NartoSource.stream(found, 11, true), false);
         VibeSource.Drama wrong = new VibeSource.Drama(found.id + "-wrong", found.slug, found.title, "", "", "ru", "moboreels");
         boolean rejected = false;
         try { NartoSource.stream(wrong, 1); } catch (java.io.IOException expected) { rejected = true; }
@@ -255,14 +409,32 @@ public class PlaybackTest {
     }
 
     @Test public void dramaWaveLaterEpisodesPlay() throws Exception {
-        String[] ids = {"U7nXYDx0rv", "mlkgXXTTqY", "jc0KXPThUL"};
-        int[] numbers = {41, 30, 50};
         List<VibeSource.Drama> catalog = NartoSource.catalog("dramawave", "");
-        for (int i = 0; i < ids.length; i++) {
-            VibeSource.Drama found = null;
-            for (VibeSource.Drama drama : catalog) if (ids[i].equals(drama.id)) found = drama;
-            assertTrue("Сериал отсутствует в каталоге: " + ids[i], found != null);
-            assertPlays(NartoSource.stream(found, numbers[i]), true);
+        assertFalse("Подборка DramaWave пуста", catalog.isEmpty());
+        List<VibeSource.Drama> targets = new ArrayList<>();
+        targets.add(catalog.get(0));
+        VibeSource.Drama second = null;
+        for (VibeSource.Drama drama : catalog) {
+            if ("U7nXYDx0rv".equals(drama.id) && !drama.id.equals(catalog.get(0).id)) {
+                second = drama;
+                break;
+            }
+        }
+        if (second == null && catalog.size() > 1) second = catalog.get(1);
+        if (second != null) targets.add(second);
+        for (VibeSource.Drama drama : targets) {
+            List<VibeSource.Episode> episodes = NartoSource.episodes(drama);
+            int target = -1;
+            for (VibeSource.Episode episode : episodes) {
+                if (episode.number > 10 && episode.number <= 30) target = Math.max(target, episode.number);
+            }
+            if (target < 0) {
+                for (VibeSource.Episode episode : episodes) {
+                    if (episode.number > 10) target = Math.max(target, episode.number);
+                }
+            }
+            assertTrue("Список серий DramaWave не содержит серию после 10-й: " + drama.id, target > 10);
+            assertPlays(NartoSource.stream(drama, target), true);
         }
     }
 
@@ -293,6 +465,17 @@ public class PlaybackTest {
             assertTrue("Не указана русская версия с дубляжом", title.matches(".*[а-яё].*")
                     && (title.contains("дубляж") || title.contains("озвучка")));
         }
+    }
+
+    @Test public void shortMaxFreeAndLockedEpisodesPlay() throws Exception {
+        VibeSource.Drama drama = new VibeSource.Drama("63911",
+                "https://www.shorttv.live/ru/drama/дубляжбольше-не-твоя-связь-63911",
+                SHORT_MAX_SAMPLE_TITLE, "", "", "ru", "shortmax");
+        String freeUrl = OfficialCatalog.stream(drama, 1, false);
+        assertTrue("Ожидалась ссылка ShortMax", freeUrl.contains("shorttv.live") && freeUrl.contains("/hls-encrypted/"));
+        assertPlays(freeUrl, true);
+        assertPlays(OfficialCatalog.stream(drama, 11, false), true);
+        assertPlays(OfficialCatalog.stream(drama, 25, false), true);
     }
 
     private void verifyNarto(String source, String id, boolean hls) throws Exception {

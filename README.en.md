@@ -18,7 +18,8 @@ Install over the existing app. Both the package ID and signing certificate must 
 
 - **Что посмотреть** (Watch now) contains supported in-app films and your linked videos. The app remembers your selected shelf. Clear search to return to it.
 - **Episodes.** VibeShort, ReelShort, DramaWave, MoboReels and ShortMax again use one continuous grid, as in 0.20.4. A `$` identifies a confirmed paid episode on its original platform. Missing price data is not a promise of free viewing. As before, DramaWave and MoboReels have no dollar markers.
-- **Your videos.** Tap a number without video and confirm **Выбрать видео**. Alternatively, tap **Добавить своё видео** and enter the number. Choose your own local file in the Android picker. Codec support depends on the device. Linked videos appear under **Что посмотреть** and **Загрузки → Видео с устройства**. The file icon lets you replace or unlink the video without deleting the original.
+- **Иви and Сторис.** Public episode numbers load from official pages and are cached. **Смотреть на …** opens the official site. Иви uses an individual episode link when one is published; otherwise, select the number on the title page.
+- **Your videos.** Tap a number without video and confirm the file selection. Alternatively, tap **Добавить своё видео** and enter the number. Choose your own local file in the Android picker. Codec support depends on the device. Linked videos appear under **Что посмотреть** and **Загрузки → Видео с устройства**. The file icon lets you replace or unlink the video without deleting the original.
 - **Controls.** Tap to toggle playback or reveal fullscreen controls. Double-tap near an edge to seek 10 seconds, hold for 2× speed, or swipe vertically to move between episodes. Optional auto-next will not start streaming after a local video.
 - **Progress.** Only playable numbers enter the queue. If only 5 and 91 have video, swiping and auto-next move from 5 straight to 91. Hold a playable number to toggle its watched status. Clearing history resets positions and watched status while retaining bookmarks, local links and downloads.
 
@@ -30,9 +31,9 @@ Install over the existing app. Both the package ID and signing certificate must 
 | VibeShort, ShortMax | Episode counts for three and six manually checked Russian titles respectively. Retains cached search and bookmarks. Pricing is incomplete. |
 | ReelShort | Nine verified selections, 586 episodes excluding trailers. Paid boundaries from the matching Russian FAQs. |
 | DramaWave, MoboReels | Network metadata by title ID, with support for legacy Narto bookmarks and official MoboReels catalog entries. |
-| Иви, Сторис | Searchable, bookmarkable title references. Their grids show only playable files. |
+| [Иви](https://www.ivi.tv/shorts), [Сторис](https://stories.show/app/serials/collections/teper-besplatno) | Complete public number lists with caching. Manually open the official viewing page or link your own files. |
 
-**Publishing a number does not grant playback.** Some old bookmarks do not have a verified list. Numbers without video never open an external player or count as watched. Only the six licensed films and your own files can play in the app. No streams from the other seven providers are connected. This does not restore all catalog entries or pricing data from 0.20.4. Russian titles do not guarantee Russian audio.
+**Publishing a number does not grant playback.** Some old bookmarks do not have a verified list. Numbers without video do not open the in-app player or count as watched. External navigation requires an explicit tap and applies only to Иви and Сторис; the five original catalogs do not create it. Only the six licensed films and your own files can play in the app. No streams from the other seven providers are connected. This does not restore all catalog entries or pricing data from 0.20.4. Russian titles do not guarantee Russian audio.
 
 ## Offline viewing and data
 
@@ -59,4 +60,4 @@ Use JDK 17 or 21, Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_H
 - Live tests: `./gradlew -PverifySources testDebugUnitTest`. These need network access and download a 35 MB film. Provider responses may change.
 - Use a disposable Android device or emulator for `./gradlew connectedDebugAndroidTest`. Instrumented tests also require a network.
 
-[Release notes](docs/releases/0.21.3.md) · [Technical notes](memory/docs/project.md) · [Credits](docs/open-films.md)
+[Release 0.21.4 notes](docs/releases/0.21.4.md) · [Technical notes](memory/docs/project.md) · [Credits](docs/open-films.md)

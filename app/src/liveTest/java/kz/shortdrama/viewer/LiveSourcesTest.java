@@ -23,10 +23,15 @@ public class LiveSourcesTest {
 
     @Test public void iviSixEpisodesHaveIndividualPublicPages() throws Exception {
         String slug = "ya-polyubil-devushku-s-kavkaza";
+        VibeSource.Drama drama = new VibeSource.Drama(slug, "https://www.ivi.tv/watch/" + slug,
+                "Тест", "", "", "ru", "ivi");
         List<VibeSource.Episode> rows = LocalizedEpisodes.load("ivi",
-                Uri.parse("https://www.ivi.tv/watch/" + slug), OfficialCatalog::get);
+                Uri.parse(drama.slug), OfficialCatalog::get);
         assertEquals(6, rows.size());
-        for (VibeSource.Episode row : rows) assertNotNull(row.page);
+        for (VibeSource.Episode row : rows) {
+            assertNotNull(row.page);
+            assertEquals(row.page, OfficialEpisodes.page(drama, row).toString());
+        }
     }
 
     @Test public void storiesShowsTheDeclaredSeriesLength() throws Exception {
@@ -72,6 +77,9 @@ public class LiveSourcesTest {
         System.out.printf(Locale.ROOT, "%s: titles=%d, episodes=%d, links=%d%n", source, titles.size(), episodes.size(), links);
         assertEquals(source, expected, episodes.size());
         for (int i = 0; i < episodes.size(); i++) assertEquals(source, i + 1, episodes.get(i).number);
+        if (OfficialEpisodes.supports(source)) {
+            assertNotNull(OfficialEpisodes.page(drama, episodes.get(0)));
+        }
     }
 
     /** Uses the production request, redirect and integrity validation path, not a test client. */

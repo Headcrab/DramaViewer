@@ -297,17 +297,15 @@ public class ViewerNavigationTest {
         return null;
     }
 
-    @Test public void allFiveOriginalCatalogsUseOneContinuousGridAndNoOtherProviderDoes() throws Exception {
+    @Test public void allFiveOriginalCatalogsKeepTheirContinuousGrid() throws Exception {
         VibeSource.Drama[] titles = {
                 ReferenceCards.titles("vibeshort", null).get(0),
                 ReelSource.loadCatalog().get(0),
                 new VibeSource.Drama("mlkgXXTTqY", "", "Система подарила мне трёх девушек", "", "", "ru", "dramawave"),
                 new VibeSource.Drama("214902418", "", "Богиня из супермаркета", "", "", "ru", "moboreels"),
-                ReferenceCards.titles("shortmax", null).get(3),
-                new VibeSource.Drama("probivaya-lyod", "", "Пробивая лёд", "", "", "ru", "ivi"),
-                new VibeSource.Drama("roman-bez-pamyati", "", "Роман без памяти", "", "", "ru", "stories")
+                ReferenceCards.titles("shortmax", null).get(3)
         };
-        int[] totals = {30, 91, 30, 50, 36, 0, 0};
+        int[] totals = {30, 91, 30, 50, 36};
         org.json.JSONArray bookmarks = new org.json.JSONArray();
         for (VibeSource.Drama title : titles) bookmarks.put(new org.json.JSONObject(EpisodeFiles.describe(title, 1)));
         activity.getPreferences(Context.MODE_PRIVATE).edit().putString("bookmarks", bookmarks.toString()).commit();
@@ -336,6 +334,75 @@ public class ViewerNavigationTest {
             activity.onBackPressed();
             await("Закладки");
         }
+    }
+
+    @Test public void officialCatalogsUseCachedPublicNumbersAndExplicitExternalActions() throws Exception {
+        VibeSource.Drama ivi = new VibeSource.Drama("ya-polyubil-devushku-s-kavkaza",
+                "https://www.ivi.tv/watch/ya-polyubil-devushku-s-kavkaza", "Моя кавказская любовь",
+                "", "", "ru", "ivi");
+        VibeSource.Drama stories = new VibeSource.Drama("roman-bez-pamyati",
+                "https://stories.show/app/projects/roman-bez-pamyati", "Роман без памяти",
+                "", "", "ru", "stories");
+        registerBrowser(ivi.slug);
+        registerBrowser(stories.slug);
+        org.json.JSONArray bookmarks = new org.json.JSONArray();
+        EpisodeListCache cache = new EpisodeListCache(activity.getCacheDir());
+        for (VibeSource.Drama title : new VibeSource.Drama[]{ivi, stories}) {
+            bookmarks.put(new org.json.JSONObject(EpisodeFiles.describe(title, 1)));
+            java.util.ArrayList<Integer> numbers = new java.util.ArrayList<>();
+            int total = "ivi".equals(title.source) ? 6 : 67;
+            for (int number = 1; number <= total; number++) numbers.add(number);
+            cache.write(title, numbers);
+        }
+        activity.getPreferences(Context.MODE_PRIVATE).edit().putString("bookmarks", bookmarks.toString()).commit();
+        tap("Закладки");
+        tap(ivi.title);
+        await("Серий: 6");
+        assertEquals(6, grid(root).getChildCount());
+        assertNotNull(find(root, "Серия 6, Иви"));
+        assertNull(find(root, "Нет видео для просмотра в приложении"));
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        screenshot("ivi-official-grid");
+        tap("Серия 2, Иви");
+        android.app.AlertDialog prompt = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(prompt);
+        assertTrue(Shadows.shadowOf(prompt).getMessage().toString().contains("страница сериала на Иви"));
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        prompt.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        android.content.Intent opened = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertNotNull("Последнее сообщение: " + org.robolectric.shadows.ShadowToast.getTextOfLatestToast(), opened);
+        assertEquals(android.content.Intent.ACTION_VIEW, opened.getAction());
+        assertEquals(ivi.slug, opened.getDataString());
+        assertTrue(opened.getCategories().contains(android.content.Intent.CATEGORY_BROWSABLE));
+        assertEquals("[]", activity.getPreferences(Context.MODE_PRIVATE).getString("history", "[]"));
+        activity.onBackPressed();
+        await("Закладки");
+        tap(stories.title);
+        await("Серий: 67");
+        assertEquals(67, grid(root).getChildCount());
+        assertNotNull(find(root, "Серия 67, Сторис"));
+        assertNull(find(root, "1–30"));
+        screenshot("stories-official-grid");
+        tap("Смотреть на Сторис");
+        opened = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertEquals(android.content.Intent.ACTION_VIEW, opened.getAction());
+        assertEquals(stories.slug, opened.getDataString());
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+    }
+
+    private void registerBrowser(String url) {
+        android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse(url)).addCategory(android.content.Intent.CATEGORY_BROWSABLE);
+        android.content.pm.ResolveInfo browser = new android.content.pm.ResolveInfo();
+        browser.activityInfo = new android.content.pm.ActivityInfo();
+        browser.activityInfo.packageName = "test.browser";
+        browser.activityInfo.name = "BrowserActivity";
+        browser.filter = new android.content.IntentFilter(android.content.Intent.ACTION_VIEW);
+        browser.filter.addCategory(android.content.Intent.CATEGORY_DEFAULT);
+        browser.filter.addCategory(android.content.Intent.CATEGORY_BROWSABLE);
+        browser.filter.addDataScheme("https");
+        Shadows.shadowOf(activity.getPackageManager()).addResolveInfoForIntent(intent, browser);
     }
 
     private View find(View node, String value) {

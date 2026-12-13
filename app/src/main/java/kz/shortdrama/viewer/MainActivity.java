@@ -300,7 +300,8 @@ public final class MainActivity extends ViewerUi {
         String label = sourceName(drama.source);
         if (OpenFilms.SOURCE.equals(drama.source)) return label;
         return label + (episodesOnDevice.hasTitle(drama) ? " · С устройства"
-                : PublishedEpisodes.supports(drama.source) ? " · Серии" : " · Карточка");
+                : PublishedEpisodes.supports(drama.source) || OfficialEpisodes.supports(drama.source)
+                ? " · Серии" : " · Карточка");
     }
 
     private void leavePage() {
@@ -771,6 +772,7 @@ public final class MainActivity extends ViewerUi {
             String note = WATCH_NOW.equals(source) ? "Видео для встроенного плеера"
                     : OpenFilms.SOURCE.equals(source) ? "Встроенный плеер · есть загрузка без интернета"
                     : PublishedEpisodes.supports(source) ? "Списки серий · видео для плеера в «Что посмотреть»"
+                    : OfficialEpisodes.supports(source) ? "Публичные списки серий · просмотр на официальном сайте"
                     : "Подборка карточек. Видео в плеере собраны в «Что посмотреть».";
             if (!note.isEmpty()) {
                 body.addView(text(note, 13, MUTED, false));
@@ -1164,6 +1166,10 @@ public final class MainActivity extends ViewerUi {
             showPublishedEpisodes(drama, count, content);
             return;
         }
+        if (OfficialEpisodes.supports(drama.source)) {
+            showOfficialEpisodes(drama, count, content);
+            return;
+        }
         if (order.numbers.isEmpty()) {
             count.setText("Карточка сериала");
             content.addView(text("Нет видео для просмотра в приложении", 17, Color.WHITE, true));
@@ -1324,6 +1330,153 @@ public final class MainActivity extends ViewerUi {
         }
         addGap(content, 12);
         addFileButton(content, drama);
+    }
+
+    private void showOfficialEpisodes(VibeSource.Drama drama, TextView count, LinearLayout content) {
+        renderOfficialEpisodes(drama, count, content, Collections.emptyList(), true, false);
+        int request = generation;
+        io.execute(() -> {
+            EpisodeListCache.Snapshot cached = listCache.read(drama, System.currentTimeMillis());
+            if (request != generation) return;
+            List<VibeSource.Episode> saved = OfficialEpisodes.cached(cached);
+            boolean network = hasNetwork();
+            if (cached != null || !network) {
+                postOfficialEpisodes(request, drama, count, content, saved, saved.isEmpty() && !network);
+                if (!network || (cached != null && cached.fresh)) return;
+            }
+            try {
+                List<VibeSource.Episode> rows = OfficialCatalog.episodes(drama);
+                List<Integer> current = OfficialEpisodes.numbers(rows);
+                if (current.isEmpty()) throw new IOException("Серии не найдены");
+                if (request != generation) return;
+                listCache.write(drama, current);
+                if (!current.equals(OfficialEpisodes.numbers(saved))) {
+                    postOfficialEpisodes(request, drama, count, content, rows, false);
+                }
+            } catch (IOException unavailable) {
+                if (saved.isEmpty()) postOfficialEpisodes(request, drama, count, content, saved, true);
+            }
+        });
+    }
+
+    private void postOfficialEpisodes(int request, VibeSource.Drama drama, TextView count,
+                                      LinearLayout content, List<VibeSource.Episode> rows, boolean failed) {
+        main.post(() -> {
+            if (request == generation && section.equals("drama") && selected == drama && !isDestroyed()) {
+                renderOfficialEpisodes(drama, count, content, rows, false, failed);
+            }
+        });
+    }
+
+    private void renderOfficialEpisodes(VibeSource.Drama drama, TextView count, LinearLayout content,
+                                        List<VibeSource.Episode> published, boolean pending, boolean failed) {
+        List<VibeSource.Episode> episodes = OfficialEpisodes.display(published, order);
+        content.removeAllViews();
+        count.setText(episodes.isEmpty() ? sourceName(drama.source)
+                : getString(R.string.episode_count, episodes.size()));
+        if (!order.numbers.isEmpty()) {
+            JSONObject last = historyEntry(drama);
+            int previous = last == null ? 0 : last.optInt("episode");
+            boolean finished = last != null && last.optBoolean("finalEpisode");
+            int target = order.resume(previous, finished, watched(drama));
+            Button action = primary("", 0, null);
+            updateEpisodeAction(action, drama, target, previous > 0 && (!finished || target > previous));
+            content.addView(action, new LinearLayout.LayoutParams(-1, -2));
+            addGap(content, 8);
+        }
+        if (OfficialEpisodes.page(drama, null) != null) {
+            content.addView(primary("Смотреть на " + sourceName(drama.source), R.drawable.ic_arrow,
+                    v -> openOfficial(drama, null)), new LinearLayout.LayoutParams(-1, -2));
+            addGap(content, 18);
+        }
+        content.addView(text("Серии", 17, Color.WHITE, true));
+        addGap(content, 7);
+        if (!episodes.isEmpty()) {
+            String hint = "Номера из публичного каталога. Нажмите номер, чтобы открыть "
+                    + sourceName(drama.source) + " или добавить своё видео.";
+            content.addView(text(hint, 13, MUTED, false));
+            addGap(content, 9);
+            GridLayout grid = new GridLayout(this);
+            int columns = Math.max(1, Math.min(8, (getResources().getConfiguration().screenWidthDp - 32) / 60));
+            grid.setColumnCount(columns);
+            Set<String> watched = watched(drama);
+            for (VibeSource.Episode episode : episodes) {
+                int number = episode.number;
+                String label = Integer.toString(number);
+                boolean completed = watched.contains(label);
+                boolean available = order.entries.containsKey(number);
+                FrameLayout cell = new FrameLayout(this);
+                Button entry = button(label);
+                entry.setContentDescription("Серия " + label
+                        + (available ? "" : ", " + sourceName(drama.source))
+                        + (completed ? ", просмотрена" : ""));
+                if (completed) {
+                    entry.setTextColor(ACCENT);
+                    entry.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_watched, 0, 0, 0);
+                    entry.setCompoundDrawableTintList(ColorStateList.valueOf(ACCENT));
+                    entry.setCompoundDrawablePadding(dp(2));
+                } else if (available) entry.setTextColor(MINT);
+                entry.setPadding(dp(4), 0, dp(4), 0);
+                if (available) {
+                    entry.setOnClickListener(v -> play(drama, number));
+                    entry.setOnLongClickListener(v -> {
+                        toggleWatched(drama, number, completed);
+                        renderOfficialEpisodes(drama, count, content, published, pending, failed);
+                        return true;
+                    });
+                } else {
+                    entry.setOnClickListener(v -> showOfficialEpisode(drama, episode));
+                }
+                cell.addView(entry, new FrameLayout.LayoutParams(-1, -1));
+                GridLayout.LayoutParams params = new GridLayout.LayoutParams(
+                        GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
+                params.width = 0;
+                params.height = dp(48);
+                params.setMargins(0, 0, dp(5), dp(5));
+                grid.addView(cell, params);
+            }
+            content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+        }
+        if (pending) content.addView(text("Загрузка серий…", 14, MUTED, false));
+        else if (failed) {
+            content.addView(text("Не удалось загрузить серии. Проверьте подключение.", 14, MUTED, false));
+            Button retry = button("Повторить");
+            retry.setOnClickListener(v -> showOfficialEpisodes(drama, count, content));
+            content.addView(retry);
+        } else if (episodes.isEmpty()) {
+            content.addView(text("Серии не найдены.", 14, MUTED, false));
+        }
+        addGap(content, 12);
+        addFileButton(content, drama);
+    }
+
+    private void showOfficialEpisode(VibeSource.Drama drama, VibeSource.Episode episode) {
+        boolean direct = "ivi".equals(drama.source) && episode.page != null;
+        String destination = direct ? "Откроется страница этой серии на Иви."
+                : "Откроется страница сериала на " + sourceName(drama.source)
+                + ". Выберите там серию " + episode.number + ".";
+        String access = "ivi".equals(drama.source)
+                ? " Доступ зависит от региона, подписки и поддержки DRM."
+                : " Доступ к серии определяет Сторис.";
+        new AlertDialog.Builder(this).setTitle("Серия " + episode.number)
+                .setMessage(destination + access)
+                .setPositiveButton("Открыть " + sourceName(drama.source),
+                        (dialog, which) -> openOfficial(drama, episode))
+                .setNeutralButton("Свой файл", (dialog, which) -> chooseEpisodeFile(drama, episode.number))
+                .setNegativeButton("Отмена", null).show();
+    }
+
+    private void openOfficial(VibeSource.Drama drama, VibeSource.Episode episode) {
+        Uri destination = OfficialEpisodes.page(drama, episode);
+        if (destination == null) {
+            toast("Адрес официальной страницы недоступен");
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_VIEW, destination).addCategory(Intent.CATEGORY_BROWSABLE);
+        try { startActivity(intent); }
+        catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+            toast("Не удалось открыть официальную страницу");
+        }
     }
 
     private int toggleWatched(VibeSource.Drama drama, int number, boolean completed) {

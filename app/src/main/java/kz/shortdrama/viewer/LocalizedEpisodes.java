@@ -2,6 +2,7 @@ package kz.shortdrama.viewer;
 
 import android.net.Uri;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.jsoup.Jsoup;
@@ -10,8 +11,10 @@ import org.jsoup.nodes.Element;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -37,13 +40,48 @@ final class LocalizedEpisodes {
             case "moboreels": mobo(doc, series, index); break;
             case "stories":
                 index.declared(match(COUNT, doc.select("h2").text()));
+                Map<Integer, String> pages = storiesPages(doc, series);
                 for (Element item : doc.select("li[data-blocked]")) {
-                    index.add(number(item.text()), "false".equals(item.attr("data-blocked")), null);
+                    int n = number(item.text());
+                    index.add(n, "false".equals(item.attr("data-blocked")), pages.get(n));
                 }
                 break;
             default: throw new IOException("Неизвестный источник");
         }
         return index.build();
+    }
+
+    private static Map<Integer, String> storiesPages(Document doc, Uri series) {
+        Map<Integer, String> pages = new HashMap<>();
+        // The public project card embeds its episode list as a JSON string in a Next.js record.
+        String prefix = "self.__next_f.push(";
+        for (Element script : doc.select("script")) {
+            String data = script.data().trim();
+            if (!data.startsWith(prefix) || !data.contains("deep_link")) continue;
+            try {
+                String record = new JSONArray(data.substring(prefix.length())).getString(1);
+                JSONObject response = new JSONArray(record.substring(record.indexOf(':') + 1))
+                        .getJSONObject(3).getJSONObject("response");
+                JSONObject project = response.getJSONObject("project");
+                String id = project.getString("id");
+                if (!id.matches("[1-9][0-9]*") || !project.getJSONObject("attributes")
+                        .getString("seo_slug").equals(series.getLastPathSegment())) continue;
+                JSONArray episodes = response.getJSONArray("episodes");
+                for (int i = 0; i < episodes.length(); i++) {
+                    JSONObject item = episodes.optJSONObject(i);
+                    JSONObject attrs = item == null ? null : item.optJSONObject("attributes");
+                    if (attrs == null || !"EPISODE".equals(attrs.optString("type"))
+                            || !id.equals(attrs.optString("project_id"))) continue;
+                    String track = item.optString("id");
+                    String query = "projectId=" + id + "&trackId=" + track;
+                    if (!track.matches("[1-9][0-9]*")
+                            || !("stories://project/?" + query).equals(attrs.optString("deep_link"))) continue;
+                    int n = number(attrs.optString("number"));
+                    pages.putIfAbsent(n, "https://stories.show/app/project?" + query);
+                }
+            } catch (JSONException ignored) { /* Keep the visible episode list without links. */ }
+        }
+        return pages;
     }
 
     private static void shortMax(Document doc, Uri series, EpisodeIndex index, Reader reader) throws IOException {

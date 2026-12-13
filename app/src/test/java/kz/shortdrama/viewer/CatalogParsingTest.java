@@ -116,6 +116,27 @@ public class CatalogParsingTest {
         assertFalse(EpisodeRoutes.nativePlayer(drama, new VibeSource.Episode(1, true)));
     }
 
+    @Test public void storiesLinksMatchSlugProjectAndTrack() throws IOException {
+        String episode = "{\"id\":30400,\"attributes\":{\"type\":\"EPISODE\",\"number\":2,"
+                + "\"project_id\":94,\"deep_link\":\"stories://project/?projectId=94&trackId=30400\"}}";
+        String record = "22:[\"$\",\"$L23\",null,{\"response\":{\"project\":{\"id\":94,"
+                + "\"attributes\":{\"seo_slug\":\"test\"}},\"episodes\":["
+                + episode.replace("EPISODE", "TRAILER").replace(":2,", ":1,") + ","
+                + episode + "," + episode.replace(":2,", ":3,").replace("trackId=30400", "trackId=99")
+                + "," + episode.replace(":2,", ":4,").replace("94", "95") + "]}}]";
+        String html = "<script>self.__next_f.push([1," + org.json.JSONObject.quote(record).replace("&", "\\u0026")
+                + "])</script><h2>4 серии</h2><li data-blocked=false>1</li><li data-blocked=false>2</li>"
+                + "<li data-blocked=true>3</li><li data-blocked=true>4</li>";
+        List<VibeSource.Episode> rows = LocalizedEpisodes.load("stories",
+                Uri.parse("https://stories.show/projects/test"), url -> html);
+        assertNull(rows.get(0).page);
+        assertEquals("https://stories.show/app/project?projectId=94&trackId=30400", rows.get(1).page);
+        assertNull(rows.get(2).page);
+        assertNull(rows.get(3).page);
+        assertNull(LocalizedEpisodes.load("stories", Uri.parse("https://stories.show/app/projects/other"),
+                url -> html).get(1).page);
+    }
+
     @Test public void storiesDoesNotEquateUnblockedWithExternalPlaybackRights() throws IOException {
         String html = "<h2>67 серий</h2><ul><li data-blocked=false>1</li><li data-blocked=true>2</li></ul>";
         String slug = "https://stories.show/app/projects/test";
@@ -136,6 +157,29 @@ public class CatalogParsingTest {
         assertEquals(50, episodes.size());
         assertTrue(episodes.get(0).page.endsWith("test-123-01"));
         assertNull(episodes.get(1).page);
+    }
+
+    @Test public void storiesPlayerUsesOnlyTheMatchingCardsWatchButton() {
+        String html = "<article><a href='/app/projects/old'>Старая карточка</a></article>"
+                + "<article><a href='/app/project?projectId=94'><img></a>"
+                + "<h2><a href='/projects/new'>Новая карточка</a></h2>"
+                + "<a href='/app/project?projectId=94'><svg></svg>Смотреть</a></article>"
+                + "<article><a href='/projects/other'>Другой сайт</a>"
+                + "<a href='https://example.org/app/project?projectId=95'>Смотреть</a></article>"
+                + "<article><a href='/projects/mixed'>Две кнопки</a>"
+                + "<a href='/app/project?projectId=96'>Смотреть</a>"
+                + "<a href='/app/project?projectId=97'>Смотреть</a></article>";
+        Map<String, VibeSource.Drama> items = new LinkedHashMap<>();
+        LocalizedCatalog.parse("stories", Jsoup.parse(html, "https://stories.show/"), items);
+        assertEquals(4, items.size());
+        assertEquals("https://stories.show/projects/new", items.get("new").slug);
+        assertEquals("https://stories.show/app/project?projectId=94",
+                OfficialCatalog.storiesPlayer(items.get("new")).toString());
+        for (String id : new String[]{"old", "other", "mixed"}) {
+            assertNull(OfficialCatalog.storiesPlayer(items.get(id)));
+        }
+        assertNull(OfficialCatalog.storiesPlayer(new VibeSource.Drama("old", items.get("new").slug,
+                "Подмена", "", "", "ru", "stories", "94")));
     }
 
     @Test public void cardsAreDeduplicatedAndRestrictedToOfficialPages() {

@@ -52,13 +52,13 @@ final class OfficialCatalog {
     }
 
     static void add(Map<String, VibeSource.Drama> items, String source, String id, String url,
-                    String title, String cover, String description) {
+                    String title, String cover, String description, String code) {
         Uri destination = watchUri(source, url);
         if (destination == null || id.isEmpty() || !CYRILLIC.matcher(title).find()) return;
         Uri image = Uri.parse(cover);
         String coverUrl = safeHttps(image) ? image.toString() : "";
         items.putIfAbsent(id, new VibeSource.Drama(id, destination.toString(), title.trim(),
-                coverUrl, description, "ru", source));
+                coverUrl, description, "ru", source, code));
     }
 
     static Uri watchUri(String source, String url) {
@@ -81,7 +81,7 @@ final class OfficialCatalog {
                 host = "www.ivi.tv";
                 break;
             case "stories":
-                if (!"stories.show".equals(host) || !path.matches("/app/projects/[a-zA-Z0-9_-]+")) return null;
+                if (!"stories.show".equals(host) || !path.matches("/(?:app/)?projects/[a-zA-Z0-9_-]+")) return null;
                 break;
             case "moboreels":
                 if (!"www.moboreels.com".equals(host)
@@ -90,6 +90,13 @@ final class OfficialCatalog {
             default: return null;
         }
         return new Uri.Builder().scheme("https").authority(host).path(path).build();
+    }
+
+    static Uri storiesPlayer(VibeSource.Drama drama) {
+        if (!"stories".equals(drama.source) || !drama.code.matches("[1-9][0-9]*")) return null;
+        Uri series = watchUri(drama.source, drama.slug);
+        if (series == null || !drama.id.equals(series.getLastPathSegment())) return null;
+        return Uri.parse("https://stories.show/app/project?projectId=" + drama.code);
     }
 
     static Uri seriesUri(VibeSource.Drama drama) throws IOException {

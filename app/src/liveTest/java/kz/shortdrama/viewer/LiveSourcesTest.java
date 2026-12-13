@@ -34,6 +34,11 @@ public class LiveSourcesTest {
         }
     }
 
+    @Test public void storiesCollectionIncludesWatchButtons() throws Exception {
+        List<VibeSource.Drama> cards = OfficialCatalog.load("stories");
+        assertTrue(cards.stream().anyMatch(card -> OfficialCatalog.storiesPlayer(card) != null));
+    }
+
     @Test public void storiesShowsTheDeclaredSeriesLength() throws Exception {
         check("stories", "roman-bez-pamyati", "https://stories.show/app/projects/roman-bez-pamyati", 67);
     }
@@ -85,6 +90,10 @@ public class LiveSourcesTest {
         long links = episodes.stream().filter(e -> e.page != null).count();
         System.out.printf(Locale.ROOT, "%s: titles=%d, episodes=%d, links=%d%n", source, titles.size(), episodes.size(), links);
         assertEquals(source, expected, episodes.size());
+        if ("stories".equals(source)) {
+            assertEquals(expected, links);
+            assertEquals("https://stories.show/app/project?projectId=119&trackId=37422", episodes.get(1).page);
+        }
         for (int i = 0; i < episodes.size(); i++) assertEquals(source, i + 1, episodes.get(i).number);
         if (OfficialEpisodes.supports(source)) {
             assertNotNull(OfficialEpisodes.page(drama, episodes.get(0)));

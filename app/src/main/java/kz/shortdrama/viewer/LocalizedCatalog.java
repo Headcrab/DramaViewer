@@ -24,7 +24,7 @@ final class LocalizedCatalog {
     static void load(String source, Map<String, VibeSource.Drama> items) throws IOException {
         String root;
         switch (source) {
-            case "stories": root = "https://stories.show/app/serials/collections/teper-besplatno"; break;
+            case "stories": root = "https://stories.show/serials/collections/teper-besplatno"; break;
             case "ivi": root = "https://www.ivi.tv/shorts"; break;
             case "moboreels": root = "https://www.moboreels.com/ru/dramas"; break;
             case "shortmax": root = "https://shorttv.live/ru/dramas"; break;
@@ -98,7 +98,7 @@ final class LocalizedCatalog {
                 if (title.isEmpty()) title = card.select("img").attr("alt");
                 String image = covers.get(id.group(1));
                 if (image == null) image = cover(card);
-                OfficialCatalog.add(items, source, id.group(1), series.toString(), title, image, "");
+                OfficialCatalog.add(items, source, id.group(1), series.toString(), title, image, "", "");
             }
             return;
         }
@@ -107,7 +107,7 @@ final class LocalizedCatalog {
         String link;
         switch (source) {
             case "moboreels": selector = ".genre-list-item"; link = "a[href^=/drama/]"; break;
-            case "stories": selector = "article"; link = "a[href^=/app/projects/]"; break;
+            case "stories": selector = "article"; link = "a[href^=/app/projects/], a[href^=/projects/]"; break;
             default: return;
         }
         for (Element card : document.select(selector)) {
@@ -115,8 +115,22 @@ final class LocalizedCatalog {
             if (anchor == null) continue;
             String title = "moboreels".equals(source) ? card.select("h3").text() : anchor.text();
             if (title.isEmpty()) title = card.select("img").attr("alt");
-            String description = "stories".equals(source) ? card.select("p").text() : "";
-            add(source, anchor.absUrl("href"), title, cover(card), description, items);
+            if ("stories".equals(source)) {
+                Uri series = OfficialCatalog.watchUri(source, anchor.absUrl("href"));
+                if (series == null) continue;
+                String code = "";
+                var buttons = card.select("a[href]:matchesOwn(^Смотреть$)");
+                if (card.select(link).size() == 1 && buttons.size() == 1) {
+                    String player = buttons.first().absUrl("href");
+                    if (player.matches("https://stories\\.show/app/project\\?projectId=[1-9][0-9]*")) {
+                        code = Uri.parse(player).getQueryParameter("projectId");
+                    }
+                }
+                OfficialCatalog.add(items, source, series.getLastPathSegment(), series.toString(),
+                        title, cover(card), card.select("p").text(), code);
+            } else {
+                add(source, anchor.absUrl("href"), title, cover(card), "", items);
+            }
         }
     }
 
@@ -137,6 +151,6 @@ final class LocalizedCatalog {
             if (!matcher.find()) return;
             id = matcher.group(1);
         }
-        OfficialCatalog.add(items, source, id, series.toString(), title, cover, description);
+        OfficialCatalog.add(items, source, id, series.toString(), title, cover, description, "");
     }
 }

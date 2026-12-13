@@ -8,8 +8,8 @@
 
 ## 安装和更新
 
-1. 登录有权访问[私有仓库](https://github.com/Headcrab/DramaViewer)的 GitHub 账号，打开 [0.21.5 发布页面](https://github.com/Headcrab/DramaViewer/releases/tag/v0.21.5)。
-2. 在 **Assets** 下下载 `DramaViewer-0.21.5.apk`。可使用同一页面的 `SHA256SUMS` 校验安装包。
+1. 登录有权访问[私有仓库](https://github.com/Headcrab/DramaViewer)的 GitHub 账号，打开 [0.21.6 发布页面](https://github.com/Headcrab/DramaViewer/releases/tag/v0.21.6)。
+2. 在 **Assets** 下下载 `DramaViewer-0.21.6.apk`。可使用同一页面的 `SHA256SUMS` 校验安装包。
 3. 在手机上打开 APK。若 Android 提示需要安装权限，请仅授权当前用于打开此文件的应用。
 
 请直接**覆盖安装**。如遇签名冲突，请保留旧版。卸载会删除本地收藏、观看历史和下载内容。
@@ -22,7 +22,7 @@
 | --- | --- |
 | Что посмотреть（现在看）和 [Короткий метр（短片）](docs/open-films.md) | 共 4 部作品、6 个 Blender Foundation 视频，均可在应用内播放和下载。 |
 | VibeShort、ReelShort、DramaWave、MoboReels、ShortMax | 点击网格中的集数即可在内置播放器中观看。在目录中点击「Продолжить просмотр」可从上次保存的位置继续播放。 |
-| [Иви](https://www.ivi.tv/shorts) 和 [Сторис](https://stories.show/app/serials/collections/teper-besplatno) | 点击集数并确认后打开官方网站。若有单集链接，Иви 会直接打开该集。其他情况下请在作品页面选集。跳转不会更改观看历史。 |
+| [Иви](https://www.ivi.tv/shorts) 和 [Сторис](https://stories.show/serials/collections/teper-besplatno) | 点击集数或「Смотреть в приложении」，通过 Android System WebView 在应用内使用官方播放器。没有单集链接时，请在播放器中选集。若 Сторис 初次引导后显示目录，请点 ↻。播放进度不会同步至 DramaViewer。 |
 
 应用会缓存集数列表。视频能否播放以及配音语言取决于来源。MoboReels 恢复使用 0.20.4 版的目录，收录的作品可能与官网不同。只要目录中仍有对应版本，旧收藏即可继续使用。
 
@@ -55,9 +55,9 @@
 
 调试包位于 `app/build/outputs/apk/debug/app-debug.apk`，未签名的正式包位于 `app/build/outputs/apk/release/app-release-unsigned.apk`。
 
-构建 [0.21.5 安装包](https://github.com/Headcrab/DramaViewer/releases/tag/v0.21.5) 时，通过外部 Gradle 初始化脚本设置了 `versionName=0.21.5` 和 `versionCode=33`。[app/build.gradle](app/build.gradle) 中的默认值仍是 `0.21.4` 和 `32`。[签名脚本](scripts/sign-update.sh) 和[发布指南](docs/releasing.md) 适用于 0.21.4。
+[app/build.gradle](app/build.gradle) · `versionName=0.21.6` · `versionCode=34` · [scripts/sign-update.sh](scripts/sign-update.sh) · [docs/releasing.md](docs/releasing.md)
 
 - `./gradlew -PverifySources testDebugUnitTest` 检查在线目录并下载一部约 35 MB 的短片。目录检查只验证集数列表，不逐一验证视频能否播放。
 - `./gradlew connectedDebugAndroidTest` 在设备上运行测试。请使用可联网的专用测试设备或模拟器。
 
-[版本发布](https://github.com/Headcrab/DramaViewer/releases) · [0.21.4 技术说明](memory/docs/project.md) · [影片及许可](docs/open-films.md)
+[版本发布](https://github.com/Headcrab/DramaViewer/releases) · [0.21.6 技术说明](memory/docs/project.md) · [影片及许可](docs/open-films.md)

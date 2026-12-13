@@ -8,8 +8,8 @@ Search for short dramas by their Russian titles, save bookmarks and resume playb
 
 ## Install and update
 
-1. Sign in to GitHub with access to the [private repository](https://github.com/Headcrab/DramaViewer) and open [release 0.21.5](https://github.com/Headcrab/DramaViewer/releases/tag/v0.21.5).
-2. Under **Assets**, download `DramaViewer-0.21.5.apk`. Use the accompanying `SHA256SUMS` to check the file.
+1. Sign in to GitHub with access to the [private repository](https://github.com/Headcrab/DramaViewer) and open [release 0.21.6](https://github.com/Headcrab/DramaViewer/releases/tag/v0.21.6).
+2. Under **Assets**, download `DramaViewer-0.21.6.apk`. Use the accompanying `SHA256SUMS` to check the file.
 3. Open the APK on your phone. If Android requests permission, grant it only to the app you used to open the file.
 
 Install **over the existing app**. If the signatures conflict, keep the installed version. Uninstalling deletes your local bookmarks, history and downloads.
@@ -22,7 +22,7 @@ Install **over the existing app**. If the signatures conflict, keep the installe
 | --- | --- |
 | Что посмотреть (Watch now) and [Короткий метр (Short films)](docs/open-films.md) | Four titles with six Blender Foundation videos. All six support in-app playback and downloads. |
 | VibeShort, ReelShort, DramaWave, MoboReels, ShortMax | Tap a number in the episode grid to open the built-in player. Tap «Продолжить просмотр» in the catalog to resume from your saved position. |
-| [Иви](https://www.ivi.tv/shorts) and [Сторис](https://stories.show/app/serials/collections/teper-besplatno) | Tap a number and confirm to open the official site. Иви opens a specific episode when a link is available. Otherwise, select the episode on the series page. Opening the site leaves watch history unchanged. |
+| [Иви](https://www.ivi.tv/shorts) and [Сторис](https://stories.show/serials/collections/teper-besplatno) | Tap an episode or «Смотреть в приложении» to use the official player inside DramaViewer via Android System WebView. Without a direct link, choose the episode in the player. Tap ↻ if Stories shows its catalog after onboarding. Progress stays with the provider. |
 
 The app caches episode lists. Video availability and audio language depend on the source. MoboReels uses the same catalog as 0.20.4, so the selection may differ from the website. Earlier bookmarks work when the matching edition is available.
 
@@ -55,9 +55,9 @@ Use JDK 17 or 21, Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_H
 
 The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. The unsigned release APK is at `app/build/outputs/apk/release/app-release-unsigned.apk`.
 
-The [0.21.5 APK](https://github.com/Headcrab/DramaViewer/releases/tag/v0.21.5) uses `versionName=0.21.5` and `versionCode=33` set by an external Gradle init script at build time. [app/build.gradle](app/build.gradle) still defaults to `0.21.4` and `32`. The [signing script](scripts/sign-update.sh) and [release guide](docs/releasing.md) target 0.21.4.
+[app/build.gradle](app/build.gradle) · `versionName=0.21.6` · `versionCode=34` · [scripts/sign-update.sh](scripts/sign-update.sh) · [docs/releasing.md](docs/releasing.md)
 
 - `./gradlew -PverifySources testDebugUnitTest` checks online catalogs and downloads a 35 MB film. Catalog checks cover episode lists. They do not verify playback of every stream.
 - `./gradlew connectedDebugAndroidTest` runs instrumented tests. Use a dedicated Android device or emulator with network access.
 
-[Releases](https://github.com/Headcrab/DramaViewer/releases) · [Technical notes for 0.21.4](memory/docs/project.md) · [Credits](docs/open-films.md)
+[Releases](https://github.com/Headcrab/DramaViewer/releases) · [Technical notes for 0.21.6](memory/docs/project.md) · [Credits](docs/open-films.md)

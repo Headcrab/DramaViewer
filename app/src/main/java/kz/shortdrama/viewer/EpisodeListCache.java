@@ -1,5 +1,6 @@
 package kz.shortdrama.viewer;
 
+import android.net.Uri;
 import android.util.AtomicFile;
 
 import org.json.JSONArray;
@@ -12,14 +13,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-/** Number-only offline index. Never caches links, tokens or a decision to play a video. */
+/** Episode numbers and optional official page IDs. No media URLs, tokens or playback permissions. */
 final class EpisodeListCache {
     private static final int KEEP = 128;
-    private static final int MAX_BYTES = EpisodeIndex.MAX * 5 + 2;
+    private static final int MAX_BYTES = EpisodeIndex.MAX * 56 + 2;
     private static final Object LOCK = new Object();
     private final File directory;
 
@@ -27,10 +29,12 @@ final class EpisodeListCache {
 
     static final class Snapshot {
         final List<Integer> numbers;
+        final Map<Integer, String> pages;
         final boolean fresh;
 
-        Snapshot(List<Integer> numbers, boolean fresh) {
-            this.numbers = numbers;
+        Snapshot(Map<Integer, String> pages, boolean fresh) {
+            this.numbers = new ArrayList<>(pages.keySet());
+            this.pages = pages;
             this.fresh = fresh;
         }
     }
@@ -56,22 +60,59 @@ final class EpisodeListCache {
                 byte[] data = new byte[(int) length];
                 new java.io.DataInputStream(input).readFully(data);
                 JSONArray rows = new JSONArray(new String(data, StandardCharsets.UTF_8));
-                LinkedHashSet<Integer> values = new LinkedHashSet<>();
+                Map<Integer, String> values = new LinkedHashMap<>();
+                Uri series = OfficialEpisodes.page(drama, null);
                 for (int i = 0; i < rows.length(); i++) {
-                    int n = rows.getInt(i);
-                    if (n <= 0 || n > EpisodeIndex.MAX || !values.add(n)) return null;
+                    JSONArray pair = rows.optJSONArray(i);
+                    int n = pair == null ? rows.getInt(i) : pair.getInt(0);
+                    if (n <= 0 || n > EpisodeIndex.MAX || values.containsKey(n)) return null;
+                    String page = null;
+                    if (series != null && pair != null) {
+                        String id = pair.optString(1);
+                        if ("ivi".equals(drama.source) && pair.length() == 2 && id.matches("[0-9]{1,20}")) {
+                            page = Uri.withAppendedPath(series, id).toString();
+                        } else if ("stories".equals(drama.source) && pair.length() == 3) {
+                            String url = "https://stories.show/app/project?projectId=" + id + "&trackId=" + pair.optString(2);
+                            Uri track = OfficialEpisodes.page(drama, new VibeSource.Episode(n, false, url));
+                            if (track != null && !series.equals(track)) page = track.toString();
+                        }
+                    }
+                    values.put(n, page);
                 }
                 return values.isEmpty() ? null
-                        : new Snapshot(new ArrayList<>(values), age < TimeUnit.MINUTES.toMillis(30));
+                        : new Snapshot(values, age < TimeUnit.MINUTES.toMillis(30));
             } catch (IOException | JSONException ignored) { return null; }
         }
     }
 
     void write(VibeSource.Drama drama, List<Integer> numbers) {
+        save(drama, new JSONArray(numbers));
+    }
+
+    void writeOfficial(VibeSource.Drama drama, List<VibeSource.Episode> episodes) {
+        JSONArray rows = new JSONArray();
+        Uri series = OfficialEpisodes.page(drama, null);
+        for (VibeSource.Episode episode : OfficialEpisodes.index(episodes).values()) {
+            Uri page = episode.page == null ? null : OfficialEpisodes.page(drama, episode);
+            if (page == null || page.equals(series)) {
+                rows.put(episode.number);
+            } else if ("stories".equals(drama.source)) {
+                rows.put(new JSONArray().put(episode.number).put(page.getQueryParameter("projectId"))
+                        .put(page.getQueryParameter("trackId")));
+            } else if (page.getLastPathSegment().length() <= 20) {
+                rows.put(new JSONArray().put(episode.number).put(page.getLastPathSegment()));
+            } else {
+                rows.put(episode.number);
+            }
+        }
+        save(drama, rows);
+    }
+
+    private void save(VibeSource.Drama drama, JSONArray rows) {
         synchronized (LOCK) {
             AtomicFile file = target(drama);
-            if (file == null || numbers.isEmpty() || numbers.size() > EpisodeIndex.MAX) return;
-            byte[] bytes = new JSONArray(numbers).toString().getBytes(StandardCharsets.UTF_8);
+            if (file == null || rows.length() == 0 || rows.length() > EpisodeIndex.MAX) return;
+            byte[] bytes = rows.toString().getBytes(StandardCharsets.UTF_8);
             if (bytes.length > MAX_BYTES) return;
             FileOutputStream out = null;
             try {

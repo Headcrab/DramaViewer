@@ -683,7 +683,7 @@ public final class MainActivity extends ViewerUi {
             String note = WATCH_NOW.equals(source) ? "Видео для встроенного плеера"
                     : OpenFilms.SOURCE.equals(source) ? "Встроенный плеер · есть загрузка без интернета"
                     : PublishedEpisodes.supports(source) ? "Выберите сериал и нажмите номер серии для просмотра"
-                    : OfficialEpisodes.supports(source) ? "Публичные списки серий · просмотр на официальном сайте"
+                    : OfficialEpisodes.supports(source) ? "Просмотр в приложении · плеер площадки"
                     : "Подборка карточек. Видео в плеере собраны в «Что посмотреть».";
             if (!note.isEmpty()) {
                 body.addView(text(note, 13, MUTED, false));
@@ -1070,6 +1070,7 @@ public final class MainActivity extends ViewerUi {
             details.addView(description);
             addGap(details, 16);
         }
+        if (OfficialEpisodes.supports(drama.source)) showAlternatives(drama, details);
         LinearLayout content = column();
         details.addView(content);
         order = WatchOrder.forTitle(drama);
@@ -1229,6 +1230,63 @@ public final class MainActivity extends ViewerUi {
         addGap(content, 12);
     }
 
+    private void showAlternatives(VibeSource.Drama drama, LinearLayout details) {
+        LinearLayout links = column();
+        details.addView(links);
+        if ("ivi".equals(drama.source)) {
+            switch (drama.id) {
+                case "probivaya-lyod":
+                    addAlternative(links, "ReelShort", "https://www.reelshort.com/ru/movie/пробивая-лёд-66996eb4edbf48944f029b0b");
+                    break;
+                case "the-billionaires-baby-bargain":
+                    addAlternative(links, "ReelShort (EN)", "https://www.reelshort.com/movie/the-billionaire-s-baby-bargain-65e2926c872ac65ef703e4c2");
+                    break;
+                case "razvod-s-milliarderom":
+                    addAlternative(links, "DramaBox (EN)", "https://www.dramaboxdb.com/movie/41000107757/how-to-divorce-a-billionaire");
+                    addAlternative(links, "GoodShort (EN)", "https://www.goodshort.com/drama/how-to-divorce-a-billionaire-31001874528");
+                    break;
+            }
+        }
+        int request = generation;
+        List<VibeSource.Drama> candidates = new ArrayList<>(results.values());
+        catalogRequests.add(io.submit(() -> {
+            String title = OfficialCatalog.normalize(drama.title);
+            if (title.isEmpty()) return;
+            for (String provider : CATALOG_SOURCES) {
+                if (request != generation) return;
+                if (provider.equals(drama.source) || WATCH_NOW.equals(provider) || OpenFilms.SOURCE.equals(provider)) continue;
+                CatalogCache.Snapshot snapshot = catalogCache.read(provider, System.currentTimeMillis());
+                if (snapshot != null) candidates.addAll(snapshot.dramas);
+                else if ("reelshort".equals(provider)) candidates.addAll(ReelSource.referenceTitles());
+                else if (ReferenceCards.supports(provider)) candidates.addAll(ReferenceCards.titles(provider, null));
+            }
+            Map<String, VibeSource.Drama> matches = new LinkedHashMap<>();
+            for (VibeSource.Drama other : candidates) {
+                if (!other.source.equals(drama.source) && drama.language.equals(other.language)
+                        && (PublishedEpisodes.supports(other.source) || OfficialEpisodes.supports(other.source))
+                        && title.equals(OfficialCatalog.normalize(other.title))) {
+                    matches.putIfAbsent(DramaIdentity.key(other), other);
+                }
+            }
+            main.post(() -> {
+                if (generation != request || selected != drama || isDestroyed()) return;
+                for (VibeSource.Drama match : matches.values()) {
+                    Button link = button("Такое же название · " + sourceName(match.source));
+                    link.setOnClickListener(v -> showDrama(match));
+                    links.addView(link, new LinearLayout.LayoutParams(-1, -2));
+                    addGap(links, 8);
+                }
+            });
+        }));
+    }
+
+    private void addAlternative(LinearLayout links, String name, String url) {
+        Button link = button("Открыть сайт " + name);
+        link.setOnClickListener(v -> openPage(Uri.parse(url)));
+        links.addView(link, new LinearLayout.LayoutParams(-1, -2));
+        addGap(links, 8);
+    }
+
     private void showOfficialEpisodes(VibeSource.Drama drama, TextView count, LinearLayout content) {
         renderOfficialEpisodes(drama, count, content, Collections.emptyList(), true, false);
         int request = generation;
@@ -1239,17 +1297,16 @@ public final class MainActivity extends ViewerUi {
             boolean network = hasNetwork();
             if (cached != null || !network) {
                 postOfficialEpisodes(request, drama, count, content, saved, saved.isEmpty() && !network);
-                if (!network || (cached != null && cached.fresh)) return;
+                if (!network || (cached != null && cached.fresh
+                        && cached.pages.values().stream().anyMatch(java.util.Objects::nonNull))) return;
             }
             try {
                 List<VibeSource.Episode> rows = OfficialCatalog.episodes(drama);
                 List<Integer> current = OfficialEpisodes.numbers(rows);
                 if (current.isEmpty()) throw new IOException("Серии не найдены");
                 if (request != generation) return;
-                listCache.write(drama, current);
-                if (!current.equals(OfficialEpisodes.numbers(saved))) {
-                    postOfficialEpisodes(request, drama, count, content, rows, false);
-                }
+                listCache.writeOfficial(drama, rows);
+                postOfficialEpisodes(request, drama, count, content, rows, false);
             } catch (IOException unavailable) {
                 if (saved.isEmpty()) postOfficialEpisodes(request, drama, count, content, saved, true);
             }
@@ -1282,15 +1339,15 @@ public final class MainActivity extends ViewerUi {
             addGap(content, 8);
         }
         if (OfficialEpisodes.page(drama, null) != null) {
-            content.addView(primary("Смотреть на " + sourceName(drama.source), R.drawable.ic_arrow,
-                    v -> openOfficial(drama, null)), new LinearLayout.LayoutParams(-1, -2));
+            VibeSource.Episode first = episodes.isEmpty() ? null : episodes.get(0);
+            content.addView(primary("Смотреть в приложении", R.drawable.ic_arrow,
+                    v -> openOfficial(drama, first)), new LinearLayout.LayoutParams(-1, -2));
             addGap(content, 18);
         }
         content.addView(text("Серии", 17, Color.WHITE, true));
         addGap(content, 7);
         if (!episodes.isEmpty()) {
-            String hint = "Номера из публичного каталога. Нажмите номер, чтобы открыть "
-                    + sourceName(drama.source) + ".";
+            String hint = "Если у серии нет отдельной ссылки, выберите её в плеере " + sourceName(drama.source) + ".";
             content.addView(text(hint, 13, MUTED, false));
             addGap(content, 9);
             GridLayout grid = new GridLayout(this);
@@ -1322,7 +1379,7 @@ public final class MainActivity extends ViewerUi {
                         return true;
                     });
                 } else {
-                    entry.setOnClickListener(v -> showOfficialEpisode(drama, episode));
+                    entry.setOnClickListener(v -> openOfficial(drama, episode));
                 }
                 cell.addView(entry, new FrameLayout.LayoutParams(-1, -1));
                 GridLayout.LayoutParams params = new GridLayout.LayoutParams(
@@ -1346,23 +1403,22 @@ public final class MainActivity extends ViewerUi {
         addGap(content, 12);
     }
 
-    private void showOfficialEpisode(VibeSource.Drama drama, VibeSource.Episode episode) {
-        boolean direct = "ivi".equals(drama.source) && episode.page != null;
-        String destination = direct ? "Откроется страница этой серии на Иви."
-                : "Откроется страница сериала на " + sourceName(drama.source)
-                + ". Выберите там серию " + episode.number + ".";
-        String access = "ivi".equals(drama.source)
-                ? " Доступ зависит от региона, подписки и поддержки DRM."
-                : " Доступ к серии определяет Сторис.";
-        new AlertDialog.Builder(this).setTitle("Серия " + episode.number)
-                .setMessage(destination + access)
-                .setPositiveButton("Открыть " + sourceName(drama.source),
-                        (dialog, which) -> openOfficial(drama, episode))
-                .setNegativeButton("Отмена", null).show();
+    private void openOfficial(VibeSource.Drama drama, VibeSource.Episode episode) {
+        Uri page = OfficialEpisodes.page(drama, episode);
+        if (page == null) {
+            toast("Плеер недоступен");
+            return;
+        }
+        String heading = sourceName(drama.source);
+        if (page.equals(OfficialEpisodes.page(drama, null))) {
+            Uri project = OfficialCatalog.storiesPlayer(drama);
+            if (project != null) page = project;
+            if (episode != null && episode.number > 1) heading += " · Выберите серию " + episode.number;
+        }
+        startActivity(new Intent(this, OfficialPlayerActivity.class).setData(page).putExtra("heading", heading));
     }
 
-    private void openOfficial(VibeSource.Drama drama, VibeSource.Episode episode) {
-        Uri destination = OfficialEpisodes.page(drama, episode);
+    private void openPage(Uri destination) {
         if (destination == null) {
             toast("Адрес официальной страницы недоступен");
             return;

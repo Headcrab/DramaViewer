@@ -296,15 +296,43 @@ public class ViewerNavigationTest {
         }
     }
 
-    @Test public void officialCatalogsUseCachedPublicNumbersAndExplicitExternalActions() throws Exception {
+    @Test public void alternativesAndStoriesPlayerRequireExplicitClicks() throws Exception {
+        VibeSource.Drama ivi = new VibeSource.Drama("probivaya-lyod", "https://www.ivi.tv/watch/probivaya-lyod",
+                "Пробивая лёд", "", "", "ru", "ivi");
+        VibeSource.Drama stories = new VibeSource.Drama("example", "https://stories.show/projects/example",
+                "ПРОБИВАЯ  ЛЕД", "", "", "ru", "stories", "94");
+        String reel = "https://www.reelshort.com/ru/movie/пробивая-лёд-66996eb4edbf48944f029b0b";
+        String player = "https://stories.show/app/project?projectId=94";
+        registerBrowser(reel);
+        String first = ivi.slug + "/571316";
+        new EpisodeListCache(activity.getCacheDir()).writeOfficial(ivi,
+                java.util.Collections.singletonList(new VibeSource.Episode(1, false, first)));
+        new CatalogCache(activity.getCacheDir()).write("stories", new CatalogCache.Snapshot(
+                java.util.Collections.singletonList(stories), System.currentTimeMillis()));
+        activity.getPreferences(Context.MODE_PRIVATE).edit().putString("bookmarks",
+                "[" + DramaIdentity.describe(ivi, 1) + "]").commit();
+        tap("Закладки");
+        tap(ivi.title);
+        await("Такое же название · Сторис");
+        screenshot("ivi-alternatives");
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        tap("Серия 1, Иви");
+        assertInternalPlayer(first);
+        tap("Открыть сайт ReelShort");
+        assertEquals(reel, Shadows.shadowOf(activity).getNextStartedActivity().getDataString());
+        tap("Такое же название · Сторис");
+        tap("Смотреть в приложении");
+        assertInternalPlayer(player);
+        assertEquals("[]", activity.getPreferences(Context.MODE_PRIVATE).getString("history", "[]"));
+    }
+
+    @Test public void officialCatalogsUseInternalPlayerEvenWithoutEpisodeLinks() throws Exception {
         VibeSource.Drama ivi = new VibeSource.Drama("ya-polyubil-devushku-s-kavkaza",
                 "https://www.ivi.tv/watch/ya-polyubil-devushku-s-kavkaza", "Моя кавказская любовь",
                 "", "", "ru", "ivi");
         VibeSource.Drama stories = new VibeSource.Drama("roman-bez-pamyati",
                 "https://stories.show/app/projects/roman-bez-pamyati", "Роман без памяти",
                 "", "", "ru", "stories");
-        registerBrowser(ivi.slug);
-        registerBrowser(stories.slug);
         org.json.JSONArray bookmarks = new org.json.JSONArray();
         EpisodeListCache cache = new EpisodeListCache(activity.getCacheDir());
         for (VibeSource.Drama title : new VibeSource.Drama[]{ivi, stories}) {
@@ -324,17 +352,7 @@ public class ViewerNavigationTest {
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
         screenshot("ivi-official-grid");
         tap("Серия 2, Иви");
-        android.app.AlertDialog prompt = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
-        assertNotNull(prompt);
-        assertTrue(Shadows.shadowOf(prompt).getMessage().toString().contains("страница сериала на Иви"));
-        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-        prompt.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
-        Shadows.shadowOf(Looper.getMainLooper()).idle();
-        android.content.Intent opened = Shadows.shadowOf(activity).getNextStartedActivity();
-        assertNotNull("Последнее сообщение: " + org.robolectric.shadows.ShadowToast.getTextOfLatestToast(), opened);
-        assertEquals(android.content.Intent.ACTION_VIEW, opened.getAction());
-        assertEquals(ivi.slug, opened.getDataString());
-        assertTrue(opened.getCategories().contains(android.content.Intent.CATEGORY_BROWSABLE));
+        assertInternalPlayer(ivi.slug);
         assertEquals("[]", activity.getPreferences(Context.MODE_PRIVATE).getString("history", "[]"));
         activity.onBackPressed();
         await("Закладки");
@@ -344,10 +362,17 @@ public class ViewerNavigationTest {
         assertNotNull(find(root, "Серия 67, Сторис"));
         assertNull(find(root, "1–30"));
         screenshot("stories-official-grid");
-        tap("Смотреть на Сторис");
-        opened = Shadows.shadowOf(activity).getNextStartedActivity();
-        assertEquals(android.content.Intent.ACTION_VIEW, opened.getAction());
-        assertEquals(stories.slug, opened.getDataString());
+        tap("Серия 67, Сторис");
+        assertInternalPlayer(stories.slug);
+    }
+
+    private void assertInternalPlayer(String url) {
+        android.content.Intent opened = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertNotNull(opened);
+        assertEquals(new android.content.ComponentName(activity, OfficialPlayerActivity.class), opened.getComponent());
+        assertNotEquals(android.content.Intent.ACTION_VIEW, opened.getAction());
+        assertFalse(opened.hasCategory(android.content.Intent.CATEGORY_BROWSABLE));
+        assertEquals(url, opened.getDataString());
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
 

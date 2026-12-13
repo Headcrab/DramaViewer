@@ -21,11 +21,10 @@
 | 栏目 | 观看方式 |
 | --- | --- |
 | Что посмотреть（现在看）和 [Короткий метр（短片）](docs/open-films.md) | 共 4 部作品、6 个 Blender Foundation 视频，均可在应用内播放和下载。 |
-| VibeShort、ReelShort、DramaWave、ShortMax | 打开作品详情，点击网格中的集数，内置播放器会尝试在线播放该集。 |
-| MoboReels | 可加载集数列表，但从官方目录获取的新条目目前无法播放。 |
+| VibeShort、ReelShort、DramaWave、MoboReels、ShortMax | 点击网格中的集数即可在内置播放器中观看。在目录中点击「Продолжить просмотр」可从上次保存的位置继续播放。 |
 | [Иви](https://www.ivi.tv/shorts) 和 [Сторис](https://stories.show/app/serials/collections/teper-besplatno) | 点击集数并确认后打开官方网站。若有单集链接，Иви 会直接打开该集。其他情况下请在作品页面选集。跳转不会更改观看历史。 |
 
-应用会缓存集数列表。列出的剧集可能无法播放，俄语片名也不代表一定有俄语配音。`$` 表示已知在原平台需要付费的剧集。价格信息并不完整，DramaWave 和 MoboReels 不显示价格标记。
+应用会缓存集数列表。视频能否播放以及配音语言取决于来源。MoboReels 恢复使用 0.20.4 版的目录，收录的作品可能与官网不同。只要目录中仍有对应版本，旧收藏即可继续使用。
 
 ## 搜索、控制和进度
 

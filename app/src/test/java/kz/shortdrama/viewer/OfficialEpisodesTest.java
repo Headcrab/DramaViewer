@@ -2,6 +2,7 @@ package kz.shortdrama.viewer;
 
 import android.net.Uri;
 
+import org.jsoup.Jsoup;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -11,7 +12,9 @@ import org.robolectric.annotation.Config;
 import java.io.File;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.*;
 
@@ -20,6 +23,28 @@ import static org.junit.Assert.*;
 public class OfficialEpisodesTest {
     private VibeSource.Drama title(String source, String id, String slug) {
         return new VibeSource.Drama(id, slug, "Тест", "", "", "ru", source);
+    }
+
+    @Test public void shortMaxPairsSeparatePostersByIdAndKeepsModernCards() {
+        String html = "<a href='/ru/drama/first-11'>Первый сериал</a>"
+                + "<a href='https://www.shorttv.live/ru/drama/second-22'>Второй сериал</a>"
+                + "<a href='https://bad.test/ru/episode/first-11-1'><img src='/bad.jpg'></a>"
+                + "<a href='/ru/episode/first-11-2'><img src='/wrong.jpg'></a>"
+                + "<a href='/ru/episode/second-22-1'><img data-src='/second.jpg'></a>"
+                + "<a href='/ru/episode/first-11-1'><img src='/first.jpg'></a>"
+                + "<div class='drama-card'><img src='/third.jpg' alt='Третий сериал'>"
+                + "<a href='/ru/drama/third-33'></a></div>"
+                + "<a href='/ru/drama/first-11'>Повтор</a>"
+                + "<a href='https://bad.test/ru/drama/foreign-44'>Чужой сайт</a>"
+                + "<a href='/ru/drama/no-id'>Нет номера</a>";
+        Map<String, VibeSource.Drama> titles = new LinkedHashMap<>();
+        LocalizedCatalog.parse("shortmax", Jsoup.parse(html, "https://shorttv.live/ru/dramas"), titles);
+        assertEquals(3, titles.size());
+        assertEquals("Первый сериал", titles.get("11").title);
+        assertEquals("https://shorttv.live/first.jpg", titles.get("11").coverUrl);
+        assertEquals("https://shorttv.live/second.jpg", titles.get("22").coverUrl);
+        assertEquals("Третий сериал", titles.get("33").title);
+        assertEquals("https://shorttv.live/third.jpg", titles.get("33").coverUrl);
     }
 
     @Test public void onlyIviAndStoriesUseOfficialViewingRoutes() {

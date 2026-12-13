@@ -21,11 +21,10 @@ Install **over the existing app**. If the signatures conflict, keep the installe
 | Shelf | Playback |
 | --- | --- |
 | Что посмотреть (Watch now) and [Короткий метр (Short films)](docs/open-films.md) | Four titles with six Blender Foundation videos. All six support in-app playback and downloads. |
-| VibeShort, ReelShort, DramaWave, ShortMax | Open a title and tap a number in the episode grid. The built-in player will try to stream that episode. |
-| MoboReels | Episode lists load, but playback is unavailable for new entries from the official catalog. |
+| VibeShort, ReelShort, DramaWave, MoboReels, ShortMax | Tap a number in the episode grid to open the built-in player. Tap «Продолжить просмотр» in the catalog to resume from your saved position. |
 | [Иви](https://www.ivi.tv/shorts) and [Сторис](https://stories.show/app/serials/collections/teper-besplatno) | Tap a number and confirm to open the official site. Иви opens a specific episode when a link is available. Otherwise, select the episode on the series page. Opening the site leaves watch history unchanged. |
 
-The app caches episode lists. A listed episode may be unavailable, and Russian titles do not guarantee Russian audio. A `$` marks known paid episodes on the original platform. Price information is incomplete. DramaWave and MoboReels have no price markers.
+The app caches episode lists. Video availability and audio language depend on the source. MoboReels uses the same catalog as 0.20.4, so the selection may differ from the website. Earlier bookmarks work when the matching edition is available.
 
 ## Search, controls and progress
 

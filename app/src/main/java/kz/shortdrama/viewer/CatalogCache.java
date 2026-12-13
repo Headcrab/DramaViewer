@@ -44,7 +44,11 @@ final class CatalogCache {
             this.savedAt = savedAt;
         }
 
-        boolean isFresh(long now) { return savedAt > 0 && now >= savedAt && now - savedAt < FRESH_AGE_MS; }
+        boolean isFresh(long now) {
+            if (savedAt <= 0 || now < savedAt || now - savedAt >= FRESH_AGE_MS) return false;
+            // Keep the older official MoboReels shelf offline, refresh it on first connection.
+            return dramas.isEmpty() || !"moboreels".equals(dramas.get(0).source) || NartoSource.matches(dramas.get(0));
+        }
         boolean isUsable(long now) { return usable(savedAt, now); }
     }
 

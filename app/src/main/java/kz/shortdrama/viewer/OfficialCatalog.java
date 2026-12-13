@@ -92,9 +92,17 @@ final class OfficialCatalog {
         return new Uri.Builder().scheme("https").authority(host).path(path).build();
     }
 
-    static List<VibeSource.Episode> episodes(VibeSource.Drama drama) throws IOException {
-        if (OpenFilms.SOURCE.equals(drama.source)) return OpenFilms.episodes(drama);
+    static Uri seriesUri(VibeSource.Drama drama) throws IOException {
         Uri series = watchUri(drama.source, drama.slug);
+        if ("shortmax".equals(drama.source) && drama.slug.isEmpty() && "ru".equals(drama.language)
+                && drama.id.matches("[0-9]{1,32}")) {
+            for (VibeSource.Drama card : load(drama.source)) {
+                if (card.id.equals(drama.id) && card.language.equals(drama.language)) {
+                    series = watchUri(drama.source, card.slug);
+                    break;
+                }
+            }
+        }
         if ("moboreels".equals(drama.source) && series == null && drama.id.matches("[0-9]+")) {
             // A bookmark from 0.20.x uses the old intermediary URL, not the new official slug.
             series = watchUri(drama.source, "https://www.moboreels.com/drama/" + drama.id);
@@ -105,7 +113,12 @@ final class OfficialCatalog {
         if (path == null || !(numeric ? path.endsWith("-" + drama.id) || path.equals(drama.id) : path.equals(drama.id))) {
             throw new IOException("Источник вернул другой сериал");
         }
-        return LocalizedEpisodes.load(drama.source, series, OfficialCatalog::get);
+        return series;
+    }
+
+    static List<VibeSource.Episode> episodes(VibeSource.Drama drama) throws IOException {
+        if (OpenFilms.SOURCE.equals(drama.source)) return OpenFilms.episodes(drama);
+        return LocalizedEpisodes.load(drama.source, seriesUri(drama), OfficialCatalog::get);
     }
 
     static boolean safeHttps(Uri uri) {

@@ -19,10 +19,10 @@ final class ShortMaxStream {
 
     static String stream(VibeSource.Drama drama, int number, boolean reserve,
                          boolean confirmedRussian) throws IOException {
-        Uri series = OfficialCatalog.watchUri("shortmax", drama.slug);
-        if (series == null || number < 1 || number > EpisodeIndex.MAX) {
+        if (!"shortmax".equals(drama.source) || number < 1 || number > EpisodeIndex.MAX) {
             throw new IOException("Некорректный сериал или серия");
         }
+        Uri series = OfficialCatalog.seriesUri(drama);
         String id = seriesId(series);
         String path = series.getPath();
         if (!id.matches("[0-9]+") || !id.equals(drama.id) || path == null || !path.startsWith("/ru/drama/")) {

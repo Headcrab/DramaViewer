@@ -182,7 +182,7 @@ public class ViewerNavigationTest {
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
 
-    @Test public void legacyGridIncludesPaidRowsWithoutFilePickerOrExternalLinks() throws Exception {
+    @Test public void legacyGridIncludesAllEpisodesWithoutFilePickerOrExternalLinks() throws Exception {
         VibeSource.Drama title = ReelSource.referenceTitles().get(0);
         cacheNumbers(title, 91);
         activity.getPreferences(Context.MODE_PRIVATE).edit().putString("bookmarks",
@@ -194,8 +194,8 @@ public class ViewerNavigationTest {
         assertNotNull(find(root, "Смотреть · серия 1"));
         assertNotNull(find(root, "Серия 1"));
         assertNotNull(find(root, "Серия 9"));
-        assertNotNull(find(root, "Серия 10, платная"));
-        assertNotNull(find(root, "Серия 91, платная"));
+        assertNotNull(find(root, "Серия 10"));
+        assertNotNull(find(root, "Серия 91"));
         assertNull(find(root, "1–30"));
         assertNull(find(root, "91–91"));
         assertEquals(91, grid(root).getChildCount());
@@ -216,13 +216,26 @@ public class ViewerNavigationTest {
         tap("История");
         tap(title.title);
         await("Серий: 91");
-        assertNotNull(find(root, "Серия 91, платная"));
+        assertNotNull(find(root, "Серия 91"));
         assertNotNull(find(root, "Продолжить · серия 91"));
         assertNull(find(root, "Добавить своё видео"));
         activity.onBackPressed();
         tap("Каталог");
         assertNotNull(find(root, "Продолжить просмотр"));
         assertEquals(history, activity.getPreferences(Context.MODE_PRIVATE).getString("history", ""));
+    }
+
+    @Test public void continueCardRecognizesOnlineTitlesOutsideTheBundledList() throws Exception {
+        VibeSource.Drama title = new VibeSource.Drama("987654321", "", "Драма из сети", "", "", "ru", "vibeshort");
+        cacheNumbers(title, 15);
+        org.json.JSONObject item = new org.json.JSONObject(DramaIdentity.describe(title, 15)).put("episode", 8);
+        activity.getPreferences(Context.MODE_PRIVATE).edit()
+                .putString("history", new org.json.JSONArray().put(item).toString()).commit();
+        tap("История");
+        tap("Каталог");
+        await("Продолжить просмотр");
+        assertNotNull(find(root, "Серия 8"));
+        assertNull(find(root, "Серия 8 из 15"));
     }
 
     private void cacheNumbers(VibeSource.Drama title, int total) {
@@ -268,10 +281,10 @@ public class ViewerNavigationTest {
                 assertNotNull(find(root, Integer.toString(totals[i])));
                 if (i == 4) {
                     assertNotNull(find(root, "Серия 7"));
-                    assertNotNull(find(root, "Серия 8, платная"));
+                    assertNotNull(find(root, "Серия 8"));
                     screenshot("shortmax-original-grid");
                 }
-                if (i == 2 || i == 3) assertNull(find(root, "$"));
+                assertNull(find(root, "$"));
                 assertNull(find(root, "1–30"));
             }
             assertNull(find(root, "Скачать сериал полностью"));

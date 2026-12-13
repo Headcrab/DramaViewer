@@ -34,7 +34,7 @@ final class ReferenceCards {
         output.putIfAbsent(id, new VibeSource.Drama(id, "", title, "", "", "ru", source));
     }
 
-    /** Manually checked Russian editions. Neither the count nor the badge enables playback. */
+    /** Episode counts for the bundled Russian editions. */
     static int limit(VibeSource.Drama title) {
         if (!"ru".equals(title.language)) return 0;
         if ("reelshort".equals(title.source)) return ReelSource.total(title);
@@ -58,30 +58,5 @@ final class ReferenceCards {
             }
         }
         return 0;
-    }
-
-    static boolean paidBadge(VibeSource.Drama title, int number) {
-        if (number < 1 || number > limit(title)) return false;
-        switch (title.source) {
-            case "reelshort":
-                int first = ReelSource.paidStart(title);
-                return first > 0 && number >= first;
-            case "shortmax":
-                switch (title.id) {
-                    case "64563": return number >= 8;
-                    case "58448": return number >= 7;
-                    case "60106": return number >= 10;
-                    case "60155": return number >= 9;
-                    case "53246": return number >= 11;
-                    default: return false;
-                }
-            case "vibeshort":
-                // These individual paid flags were documented for the original editions.
-                return ("55393".equals(title.id) && (number == 10 || number == 34))
-                        || ("27448".equals(title.id) && number == 11);
-            default:
-                // DramaWave and MoboReels never displayed dollar badges in 0.20.4.
-                return false;
-        }
     }
 }

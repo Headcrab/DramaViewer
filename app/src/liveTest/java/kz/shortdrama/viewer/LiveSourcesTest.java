@@ -42,6 +42,15 @@ public class LiveSourcesTest {
         check("moboreels", "214902418", "https://www.moboreels.com/drama/214902418", 50);
     }
 
+    @Test public void moboReelsSavedOfficialPageMatchesThePlayerCatalog() throws Exception {
+        VibeSource.Drama saved = new VibeSource.Drama("214902418", "https://www.moboreels.com/drama/214902418",
+                "Богиня из супермаркета", "", "", "ru", "moboreels");
+        List<VibeSource.Episode> rows = NartoSource.episodes(saved);
+        assertEquals(50, rows.size());
+        assertEquals(1, rows.get(0).number);
+        assertEquals(50, rows.get(49).number);
+    }
+
     @Test public void dramaWaveMetadataDoesNotPromisePlayback() throws Exception {
         List<VibeSource.Drama> rows = NartoSource.catalog("dramawave", "");
         assertFalse(rows.isEmpty());
@@ -62,7 +71,7 @@ public class LiveSourcesTest {
             assertEquals(numbers.size(), new java.util.HashSet<>(numbers).size());
             List<Integer> sample = PublishedEpisodes.bundled(title);
             if (!sample.isEmpty()) assertEquals(sample, numbers);
-            for (int n : numbers) assertFalse(ReferenceCards.paidBadge(title, n));
+            assertTrue(NartoSource.matches(title));
             System.out.printf(Locale.ROOT, "%s: %s / %s · total=%d, first=%d, last=%d%n", source, title.id, title.title,
                     numbers.size(), numbers.get(0), numbers.get(numbers.size() - 1));
         }

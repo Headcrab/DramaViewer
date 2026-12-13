@@ -49,31 +49,31 @@ public class PublishedEpisodesTest {
         assertTrue(PublishedEpisodes.bundled(new VibeSource.Drama(id, "", "Тест", "", "", "en", source)).isEmpty());
     }
 
-    @Test public void paidMarkersFollowMetadataNotThePresenceOfVideo() throws Exception {
-        int[] firstPaid = {10, 13, 12, 2, 10, 11, 10, 9, 13};
-        List<VibeSource.Drama> titles = ReelSource.referenceTitles();
-        assertEquals(firstPaid.length, titles.size());
-        for (int i = 0; i < titles.size(); i++) {
-            VibeSource.Drama drama = titles.get(i);
-            int start = firstPaid[i];
-            assertFalse(ReferenceCards.paidBadge(drama, start - 1));
-            assertTrue(ReferenceCards.paidBadge(drama, start));
-            assertTrue(ReferenceCards.paidBadge(drama, ReelSource.total(drama)));
-            assertFalse(ReferenceCards.paidBadge(drama, ReelSource.total(drama) + 1));
-        }
-        assertEquals(1, ReelSource.search("Джинн по контракту", 1).size());
-        assertTrue(ReferenceCards.paidBadge(title("shortmax", "64563", ""), 8));
-        assertFalse(ReferenceCards.paidBadge(title("shortmax", "64563", ""), 7));
-        assertTrue(ReferenceCards.paidBadge(title("vibeshort", "55393", ""), 10));
-        assertTrue(ReferenceCards.paidBadge(title("vibeshort", "27448", ""), 11));
-        assertFalse(ReferenceCards.paidBadge(title("shortmax", "unknown", ""), 8));
-        for (String source : Arrays.asList("dramawave", "moboreels")) {
-            assertFalse(ReferenceCards.paidBadge(title(source, "64563", ""), 8));
+    @Test public void incompatibleMoboReelsCardsAreRejectedBeforeNetworkAccess() {
+        String url = "https://www.moboreels.com/drama/series-214902418";
+        for (VibeSource.Drama invalid : Arrays.asList(
+                title("moboreels", "7", url),
+                title("dramawave", "214902418", url),
+                title("moboreels", "214902418", url.replace(".com/", ".com.invalid/")),
+                new VibeSource.Drama("214902418", url, "Test", "", "", "en", "moboreels"))) {
+            assertThrows(IOException.class, () -> NartoSource.catalogUrl(invalid));
         }
     }
 
-    @Test public void oldBookmarksRequireExactProviderAndIdentityBeforeAnyRequest() {
+    @Test public void officialMoboReelsShelfRemainsUsableUntilThePlayerCatalogLoads() {
+        long now = System.currentTimeMillis();
+        VibeSource.Drama old = title("moboreels", "214902418", "https://www.moboreels.com/drama/214902418");
+        CatalogCache.Snapshot shelf = new CatalogCache.Snapshot(Collections.singletonList(old), now);
+        assertTrue(shelf.isUsable(now));
+        assertFalse(shelf.isFresh(now));
+        VibeSource.Drama current = title("moboreels", "214902418",
+                "https://edge.narto-drama.com/search/import?provider=moboreels&book_id=214902418");
+        assertTrue(new CatalogCache.Snapshot(Collections.singletonList(current), now).isFresh(now));
+    }
+
+    @Test public void oldBookmarksRequireExactProviderAndIdentityBeforeAnyRequest() throws IOException {
         String url = "https://edge.narto-drama.com/search/import?provider=moboreels&book_id=214902418";
+        assertEquals(url, NartoSource.catalogUrl(title("moboreels", "214902418", url)));
         assertTrue(NartoSource.matches(title("moboreels", "214902418", url)));
         assertFalse(NartoSource.matches(title("dramawave", "214902418", url)));
         assertFalse(NartoSource.matches(title("moboreels", "7", url)));
@@ -88,6 +88,10 @@ public class PublishedEpisodesTest {
                 fail("Must never request an unapproved list");
             } catch (IOException expected) { /* intentionally rejected before the network */ }
         }
+    }
+
+    @Test public void reelSearchFindsTheReferenceEdition() throws IOException {
+        assertEquals(1, ReelSource.search("Джинн по контракту", 1).size());
     }
 
     @Test public void cachedProviderOrderSurvivesRelaunchButCannotCrossEditionsOrCreatePlayback() {

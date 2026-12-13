@@ -293,23 +293,35 @@ public final class ReelSource {
         }
     }
 
-    private static Movie movie(VibeSource.Drama drama) throws IOException {
-        if (drama == null || drama.id == null || !drama.id.matches("[a-fA-F0-9]{24}")
-                || drama.slug == null || !drama.slug.startsWith("/ru/episodes/")
-                || !drama.slug.contains("-" + drama.id + "-")) {
-            throw new IOException("Некорректный адрес сериала ReelShort");
-        }
-        String first = get(drama.slug);
-        Matcher hrefs = HREF.matcher(first);
-        String path = null;
-        while (hrefs.find()) {
-            String href = hrefs.group(1).replace("&amp;", "&");
-            if (href.startsWith("/ru/movie/") && href.contains(drama.id)) {
-                path = href;
-                break;
+    static String cardPath(String slug, String id) {
+        if (slug == null || id == null || !id.matches("[a-fA-F0-9]{24}")) return null;
+        try {
+            URI uri = URI.create(slug);
+            if (slug.startsWith(BASE + "/ru/movie/") && uri.getPath().matches("/ru/movie/[^/?#\\\\]+-" + id)) {
+                return uri.getRawPath();
             }
+            if (slug.startsWith("/ru/episodes/")
+                    && uri.getPath().matches("/ru/episodes/[^/?#\\\\]+-" + id + "-[a-zA-Z0-9]+")) {
+                return uri.getRawPath();
+            }
+        } catch (IllegalArgumentException invalid) { return null; }
+        return null;
+    }
+
+    private static Movie movie(VibeSource.Drama drama) throws IOException {
+        String path = drama == null ? null : cardPath(drama.slug, drama.id);
+        if (path == null) throw new IOException("Некорректный адрес сериала ReelShort");
+        if (path.startsWith("/ru/episodes/")) {
+            Matcher hrefs = HREF.matcher(get(path));
+            path = null;
+            while (hrefs.find()) {
+                String href = hrefs.group(1).replace("&amp;", "&");
+                if (!href.startsWith("/ru/movie/")) continue;
+                path = cardPath(BASE + href, drama.id);
+                if (path != null) break;
+            }
+            if (path == null) throw new IOException("Страница сериала ReelShort не найдена");
         }
-        if (path == null) throw new IOException("Страница сериала ReelShort не найдена");
         String html = get(path);
         try {
             JSONObject data = props(html).getJSONObject("data");
@@ -376,21 +388,21 @@ public final class ReelSource {
     }
 
     private static final String[][] REFERENCES = {
-            {"Переродилась, чтобы полюбить того самого", "6981b17ac2c3f98da80d11ba", "91", "10", "переродилась-чтобы-полюбить-того-самого-6981b17ac2c3f98da80d11ba"},
-            {"Добро пожаловать в ад, Данте", "6a42343f0a4c032682026d94", "68", "13", "добро-пожаловать-в-ад-данте-6a42343f0a4c032682026d94"},
-            {"Как разбить сердце моего обидчика", "6a7d3e04869bd90fe60fb169", "67", "12", "как-разбить-сердце-моего-обидчика-6a7d3e04869bd90fe60fb169"},
-            {"Супер-крёстный: бывшая просит пощады", "6a3b765a33b979f44307fe01", "63", "2", "супер-крёстный-бывшая-просит-пощады-6a3b765a33b979f44307fe01"},
-            {"Расплата взлетает", "6981b1869fd3c33ab307b999", "41", "10", "расплата-взлетает-6981b1869fd3c33ab307b999"},
-            {"Скандальная тайна", "69e9d9bfae32abe97200475b", "70", "11", "скандальная-тайна-69e9d9bfae32abe97200475b"},
-            {"Обед, Обман и Опустошение", "69d4aa6874172c5ebb038916", "69", "10", "обед-обман-и-опустошение-69d4aa6874172c5ebb038916"},
-            {"Признайся или Разбейся", "6ae2e123a5a298ab0f0b897e", "50", "9", "признайся-или-разбейся-6ae2e123a5a298ab0f0b897e"},
-            {"Джинн по контракту", "6a3e44e89c09f596b00e2579", "67", "13", "джинн-по-контракту-6a3e44e89c09f596b00e2579"}
+            {"Переродилась, чтобы полюбить того самого", "6981b17ac2c3f98da80d11ba", "91", "переродилась-чтобы-полюбить-того-самого-6981b17ac2c3f98da80d11ba"},
+            {"Добро пожаловать в ад, Данте", "6a42343f0a4c032682026d94", "68", "добро-пожаловать-в-ад-данте-6a42343f0a4c032682026d94"},
+            {"Как разбить сердце моего обидчика", "6a7d3e04869bd90fe60fb169", "67", "как-разбить-сердце-моего-обидчика-6a7d3e04869bd90fe60fb169"},
+            {"Супер-крёстный: бывшая просит пощады", "6a3b765a33b979f44307fe01", "63", "супер-крёстный-бывшая-просит-пощады-6a3b765a33b979f44307fe01"},
+            {"Расплата взлетает", "6981b1869fd3c33ab307b999", "41", "расплата-взлетает-6981b1869fd3c33ab307b999"},
+            {"Скандальная тайна", "69e9d9bfae32abe97200475b", "70", "скандальная-тайна-69e9d9bfae32abe97200475b"},
+            {"Обед, Обман и Опустошение", "69d4aa6874172c5ebb038916", "69", "обед-обман-и-опустошение-69d4aa6874172c5ebb038916"},
+            {"Признайся или Разбейся", "6ae2e123a5a298ab0f0b897e", "50", "признайся-или-разбейся-6ae2e123a5a298ab0f0b897e"},
+            {"Джинн по контракту", "6a3e44e89c09f596b00e2579", "67", "джинн-по-контракту-6a3e44e89c09f596b00e2579"}
     };
 
     static List<VibeSource.Drama> referenceTitles() {
         List<VibeSource.Drama> result = new ArrayList<>();
         for (String[] row : REFERENCES) {
-            result.add(new VibeSource.Drama(row[1], "https://www.reelshort.com/ru/movie/" + row[4],
+            result.add(new VibeSource.Drama(row[1], "https://www.reelshort.com/ru/movie/" + row[3],
                     row[0], "", "Русский дубляж", "ru", "reelshort"));
         }
         return result;
@@ -398,11 +410,6 @@ public final class ReelSource {
 
     static int total(VibeSource.Drama drama) {
         for (String[] row : REFERENCES) if (row[1].equals(drama.id)) return Integer.parseInt(row[2]);
-        return 0;
-    }
-
-    static int paidStart(VibeSource.Drama drama) {
-        for (String[] row : REFERENCES) if (row[1].equals(drama.id)) return Integer.parseInt(row[3]);
         return 0;
     }
 

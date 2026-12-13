@@ -24,13 +24,29 @@ public class CatalogParsingTest {
         int count = 0;
         for (VibeSource.Drama drama : ReelSource.referenceTitles()) {
             assertEquals("www.reelshort.com", Uri.parse(drama.slug).getHost());
+            assertEquals(Uri.parse(drama.slug).getEncodedPath(), ReelSource.cardPath(drama.slug, drama.id));
             count += ReelSource.total(drama);
-            assertTrue(ReelSource.paidStart(drama) > 0);
+            assertTrue(ReelSource.total(drama) > 0);
             assertFalse(EpisodeRoutes.nativePlayer(drama, new VibeSource.Episode(1, true)));
         }
         assertEquals(586, count);
+        assertEquals(9, ReelSource.referenceTitles().size());
         assertTrue(ReelSource.referenceTitles().stream().anyMatch(
                 drama -> OfficialCatalog.normalize(drama.title).contains("крестный")));
+    }
+
+    @Test public void reelShortBookmarksAcceptBothCardFormatsAndRequireExactIdentity() {
+        String id = "6981b17ac2c3f98da80d11ba";
+        String episode = "/ru/episodes/episode-1-x-" + id + "-abc123";
+        String movie = "/ru/movie/" + Uri.encode("Мой-сериал") + "-" + id;
+        String host = "https://www.reelshort.com";
+        assertEquals(episode, ReelSource.cardPath(episode, id));
+        assertEquals(movie, ReelSource.cardPath(host + movie, id));
+        assertNull(ReelSource.cardPath(host + ".example.org" + movie, id));
+        assertNull(ReelSource.cardPath("http://www.reelshort.com" + movie, id));
+        assertNull(ReelSource.cardPath(host + "/ru/movie/test%2Fother-" + id, id));
+        assertNull(ReelSource.cardPath(host + movie + "1", id));
+        assertNull(ReelSource.cardPath(episode.replace(id, "0" + id), id));
     }
 
     @Test public void officialCardsRequireOriginAndIdentity() {
@@ -157,5 +173,15 @@ public class CatalogParsingTest {
         assertThrows(IOException.class, () -> VibeSource.freeStream(data, 1));
         assertThrows(IOException.class, () -> VibeSource.freeStream(data, 3));
         assertEquals("https://media.vibeshort.live/free.mp4", VibeSource.freeStream(data, 2));
+    }
+
+    @Test public void extensionlessStreamsUseTheOriginalCatalogFormat() {
+        for (String source : new String[]{"shortmax", "dramawave", "vibeshort", "reelshort", "moboreels"}) {
+            VibeSource.Drama title = new VibeSource.Drama("7", "", "Test", "", "", "ru", source);
+            boolean hls = !"reelshort".equals(source) && !"moboreels".equals(source);
+            assertEquals(source, hls, VideoCache.isHls(title, Uri.parse("https://example.org/stream?episode=2")));
+            assertFalse(VideoCache.isHls(title, Uri.parse("https://example.org/video.mp4")));
+            assertTrue(VideoCache.isHls(title, Uri.parse("https://example.org/video.m3u8")));
+        }
     }
 }

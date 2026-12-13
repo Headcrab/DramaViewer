@@ -134,12 +134,24 @@ public final class NartoSource {
                 && drama.id.equals(uri.getQueryParameter("book_id"));
     }
 
+    static String catalogUrl(VibeSource.Drama drama) throws IOException {
+        if (matches(drama)) return drama.slug;
+        // 0.21.4 saved official MoboReels pages in bookmarks, history and the catalog cache.
+        if (drama != null && "moboreels".equals(drama.source) && "ru".equals(drama.language)
+                && drama.id.matches("[0-9]{1,32}")) {
+            Uri series = OfficialCatalog.watchUri(drama.source, drama.slug);
+            String slug = series == null ? null : series.getLastPathSegment();
+            if (slug != null && (slug.equals(drama.id) || slug.endsWith("-" + drama.id))) {
+                for (VibeSource.Drama row : catalog(drama.source, "")) {
+                    if (drama.id.equals(row.id) && drama.language.equals(row.language) && matches(row)) return row.slug;
+                }
+            }
+        }
+        throw new IOException("Некорректный сериал");
+    }
+
     private static String detailUrl(VibeSource.Drama drama) throws IOException {
-        if (drama == null || !("dramawave".equals(drama.source) || "dramabox".equals(drama.source) || "moboreels".equals(drama.source))) throw new IOException("Неизвестный источник");
-        Uri uri = Uri.parse(drama.slug);
-        if (!safeHost(uri, "edge.narto-drama.com") || !"/search/import".equals(uri.getPath())
-                || !drama.source.equals(uri.getQueryParameter("provider")) || !drama.id.equals(uri.getQueryParameter("book_id"))) throw new IOException("Некорректный сериал");
-        HttpURLConnection c = (HttpURLConnection) new URL(drama.slug).openConnection();
+        HttpURLConnection c = (HttpURLConnection) new URL(catalogUrl(drama)).openConnection();
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(15000); c.setReadTimeout(20000);
         try {

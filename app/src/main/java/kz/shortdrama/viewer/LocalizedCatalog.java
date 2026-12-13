@@ -10,7 +10,7 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
 import java.io.IOException;
-import java.io.InterruptedIOException;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 /** Parse public cards, not embedded player data. Paging is bounded and tolerates a later page failing. */
 final class LocalizedCatalog {
     private static final Pattern TRAILING_ID = Pattern.compile("-([0-9]+)$");
+    private static final Pattern SHORT_MAX_COVER = Pattern.compile("/ru/episode/[^/?#]+-([0-9]+)-1/?");
     private LocalizedCatalog() { }
 
     static void load(String source, Map<String, VibeSource.Drama> items) throws IOException {
@@ -35,8 +36,10 @@ final class LocalizedCatalog {
             int oldSize = items.size();
             Document document;
             try { document = Jsoup.parse(OfficialCatalog.get(address), address); }
-            catch (InterruptedIOException interrupted) { throw interrupted; }
-            catch (IOException unavailable) { if (items.isEmpty()) throw unavailable; break; }
+            catch (IOException unavailable) {
+                if (items.isEmpty() || Thread.currentThread().isInterrupted()) throw unavailable;
+                break;
+            }
             parse(source, document, items);
             if (oldSize == items.size() || !("shortmax".equals(source) || "moboreels".equals(source))) break;
             String next = base + (page + 1);
@@ -72,10 +75,37 @@ final class LocalizedCatalog {
             return;
         }
 
+        if ("shortmax".equals(source)) {
+            // Older pages link the poster to episode one, separately from the title.
+            Map<String, String> covers = new HashMap<>();
+            for (Element link : document.select("a[href*=/ru/episode/]")) {
+                Uri uri = Uri.parse(link.absUrl("href"));
+                if (!OfficialCatalog.safeHttps(uri) || !("shorttv.live".equals(uri.getHost())
+                        || "www.shorttv.live".equals(uri.getHost()) || "website.shorttv.live".equals(uri.getHost()))) continue;
+                Matcher episode = SHORT_MAX_COVER.matcher(uri.getPath());
+                if (!episode.matches()) continue;
+                String image = cover(link);
+                if (!image.isEmpty()) covers.putIfAbsent(episode.group(1), image);
+            }
+            for (Element anchor : document.select("a[href*=/ru/drama/]")) {
+                Uri series = OfficialCatalog.watchUri(source, anchor.absUrl("href"));
+                if (series == null) continue;
+                Matcher id = TRAILING_ID.matcher(series.getLastPathSegment());
+                if (!id.find()) continue;
+                Element card = anchor.closest(".drama-card");
+                if (card == null) card = anchor;
+                String title = anchor.text();
+                if (title.isEmpty()) title = card.select("img").attr("alt");
+                String image = covers.get(id.group(1));
+                if (image == null) image = cover(card);
+                OfficialCatalog.add(items, source, id.group(1), series.toString(), title, image, "");
+            }
+            return;
+        }
+
         String selector;
         String link;
         switch (source) {
-            case "shortmax": selector = ".drama-card"; link = "a[href^=/ru/drama/]"; break;
             case "moboreels": selector = ".genre-list-item"; link = "a[href^=/drama/]"; break;
             case "stories": selector = "article"; link = "a[href^=/app/projects/]"; break;
             default: return;
@@ -102,7 +132,7 @@ final class LocalizedCatalog {
         Uri series = OfficialCatalog.watchUri(source, url);
         if (series == null || series.getLastPathSegment() == null) return;
         String id = series.getLastPathSegment();
-        if ("shortmax".equals(source) || "moboreels".equals(source)) {
+        if ("moboreels".equals(source)) {
             Matcher matcher = TRAILING_ID.matcher(id);
             if (!matcher.find()) return;
             id = matcher.group(1);

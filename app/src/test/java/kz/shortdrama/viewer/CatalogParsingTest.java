@@ -28,7 +28,7 @@ public class CatalogParsingTest {
             count += episodes.size();
             for (VibeSource.Episode entry : episodes) assertFalse(EpisodeRoutes.nativePlayer(drama, entry));
         }
-        assertEquals(519, count);
+        assertEquals(586, count);
         assertEquals(1, ReelSource.search("крестный", 1).size());
     }
 

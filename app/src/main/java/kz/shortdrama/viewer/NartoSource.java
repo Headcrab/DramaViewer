@@ -26,7 +26,7 @@ public final class NartoSource {
     private NartoSource() { }
 
     public static List<VibeSource.Drama> catalog(String source, String query) throws IOException {
-        if (!source.equals("dramawave") && !source.equals("dramabox")) throw new IOException("Неизвестный источник");
+        if (!source.equals("dramawave") && !source.equals("dramabox") && !source.equals("moboreels")) throw new IOException("Неизвестный источник");
         try {
             JSONObject data = new JSONObject(get(BASE + "/home/providers/sections?provider=" + source + "&lang=ru-RU&target_lang=ru-RU"));
             if (!data.optBoolean("ok") || !source.equals(data.optString("active_provider"))) throw new IOException("Источник недоступен");
@@ -47,7 +47,7 @@ public final class NartoSource {
                             || !id.equals(uri.getQueryParameter("book_id"))) continue;
                     String normalizedTitle = title.toLowerCase(Locale.ROOT);
                     if (!normalizedTitle.matches(".*[а-яё].*")
-                            || !(normalizedTitle.contains("дубляж") || normalizedTitle.contains("озвучка"))) continue;
+                            || (!source.equals("moboreels") && !(normalizedTitle.contains("дубляж") || normalizedTitle.contains("озвучка")))) continue;
                     if (!normalizedTitle.contains(query.trim().toLowerCase(Locale.ROOT))) continue;
                     String cover = row.optString("poster_url");
                     if (cover.startsWith("/")) cover = BASE + cover;
@@ -61,7 +61,7 @@ public final class NartoSource {
     public static List<VibeSource.Episode> episodes(VibeSource.Drama drama) throws IOException {
         String page = get(detailUrl(drama));
         Matcher links = Pattern.compile("class=\"episode-item\"[^>]*title=\"Episode ([0-9]{1,4})\"").matcher(page);
-        java.util.TreeMap<Integer, VibeSource.Episode> episodes = new java.util.TreeMap<>();
+        LinkedHashMap<Integer, VibeSource.Episode> episodes = new LinkedHashMap<>();
         while (links.find()) {
             int number = Integer.parseInt(links.group(1));
             if (number > 0 && number <= EpisodeIndex.MAX) episodes.put(number, new VibeSource.Episode(number, false));
@@ -70,11 +70,18 @@ public final class NartoSource {
         return new ArrayList<>(episodes.values());
     }
 
-    private static String detailUrl(VibeSource.Drama drama) throws IOException {
-        if (drama == null || !("dramawave".equals(drama.source) || "dramabox".equals(drama.source))) throw new IOException("Неизвестный источник");
+    static boolean matches(VibeSource.Drama drama) {
+        if (drama == null || !("dramawave".equals(drama.source) || "dramabox".equals(drama.source)
+                || "moboreels".equals(drama.source)) || !drama.id.matches("[a-zA-Z0-9_-]{1,100}")) return false;
         Uri uri = Uri.parse(drama.slug);
-        if (!safeHost(uri, "edge.narto-drama.com") || !"/search/import".equals(uri.getPath())
-                || !drama.source.equals(uri.getQueryParameter("provider")) || !drama.id.equals(uri.getQueryParameter("book_id"))) throw new IOException("Некорректный сериал");
+        return safeHost(uri, "edge.narto-drama.com") && "/search/import".equals(uri.getPath())
+                && uri.getQueryParameters("provider").size() == 1 && uri.getQueryParameters("book_id").size() == 1
+                && drama.source.equals(uri.getQueryParameter("provider"))
+                && drama.id.equals(uri.getQueryParameter("book_id"));
+    }
+
+    private static String detailUrl(VibeSource.Drama drama) throws IOException {
+        if (!matches(drama)) throw new IOException("Некорректный сериал");
         HttpURLConnection c = (HttpURLConnection) new URL(drama.slug).openConnection();
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(15000); c.setReadTimeout(20000);

@@ -16,22 +16,23 @@ Install over the existing app. Both the package ID and signing certificate must 
 
 ## Find and watch
 
-- **Что посмотреть** (Watch now) opens on the first launch after upgrading. It contains only supported in-app films and your linked videos. Later launches remember the selected shelf. Clear the search field to return from global search to that shelf.
-- **Episodes.** Tap «Смотреть» or a number. There are no locked placeholders or links to external players. If the only playable episodes are **5** and **91**, those are the numbers displayed. Swiping and auto-next move directly between them. Each page holds up to 30 available episodes.
-- **Your videos.** On a series card, tap **Добавить своё видео**, enter the episode number and tap **Выбрать видео**. Use Android’s file picker to select your local video, such as an MP4. Codec support depends on the device. Linked videos appear under **Что посмотреть** and **Загрузки → Видео с устройства**. The file icon in the player lets you replace or unlink a file without deleting the original.
+- **Что посмотреть** (Watch now) contains supported in-app films and your linked videos. The app remembers your selected shelf. Clear search to return to it.
+- **Episodes.** VibeShort, ReelShort, DramaWave, MoboReels and ShortMax again use one continuous grid, as in 0.20.4. A `$` identifies a confirmed paid episode on its original platform. Missing price data is not a promise of free viewing. As before, DramaWave and MoboReels have no dollar markers.
+- **Your videos.** Tap a number without video and confirm **Выбрать видео**. Alternatively, tap **Добавить своё видео** and enter the number. Choose your own local file in the Android picker. Codec support depends on the device. Linked videos appear under **Что посмотреть** and **Загрузки → Видео с устройства**. The file icon lets you replace or unlink the video without deleting the original.
 - **Controls.** Tap to toggle playback or reveal fullscreen controls. Double-tap near an edge to seek 10 seconds, hold for 2× speed, or swipe vertically to move between episodes. Optional auto-next will not start streaming after a local video.
-- **Progress.** The player remembers your position. Hold an episode number to toggle watched status. Tap the bookmark icon or hold a poster to save the title. Clearing history resets positions and watched markers but retains bookmarks, local associations and downloads.
+- **Progress.** Only playable numbers enter the queue. If only 5 and 91 have video, swiping and auto-next move from 5 straight to 91. Hold a playable number to toggle its watched status. Clearing history resets positions and watched status while retaining bookmarks, local links and downloads.
 
 ## Catalogs and availability
 
 | Shelf | Access |
 | --- | --- |
 | [Короткий метр](docs/open-films.md) | Four titles, six Blender Foundation videos. In-app streaming and verified downloads. |
-| Иви, Сторис, MoboReels, DramaWave | Network catalogs for search and bookmarks. No provider video streams. |
-| VibeShort, ShortMax | Three and six manually checked references respectively, plus available cached cards. No automated episode or video requests. |
-| ReelShort | Eight manually curated titles, without scraping pages or video. |
+| VibeShort, ShortMax | Episode counts for three and six manually checked Russian titles respectively. Retains cached search and bookmarks. Pricing is incomplete. |
+| ReelShort | Nine verified selections, 586 episodes excluding trailers. Paid boundaries from the matching Russian FAQs. |
+| DramaWave, MoboReels | Network metadata by title ID, with support for legacy Narto bookmarks and official MoboReels catalog entries. |
+| Иви, Сторис | Searchable, bookmarkable title references. Their grids show only playable files. |
 
-**A catalog entry does not mean the video is available.** Cards without video say «Нет видео для просмотра в приложении» (No video available in the app) and show no episode grid or play button. Neither a count nor a free flag supplies a compatible stream. The app does not bypass payment, authentication or regional controls. A Russian title does not imply Russian audio. Streaming and downloading require a network.
+**Publishing a number does not grant playback.** Some old bookmarks do not have a verified list. Numbers without video never open an external player or count as watched. Only the six licensed films and your own files can play in the app. No streams from the other seven providers are connected. This does not restore all catalog entries or pricing data from 0.20.4. Russian titles do not guarantee Russian audio.
 
 ## Offline viewing and data
 
@@ -58,4 +59,4 @@ Use JDK 17 or 21, Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_H
 - Live tests: `./gradlew -PverifySources testDebugUnitTest`. These need network access and download a 35 MB film. Provider responses may change.
 - Use a disposable Android device or emulator for `./gradlew connectedDebugAndroidTest`. Instrumented tests also require a network.
 
-[Release notes](docs/releases/0.21.2.md) · [Technical notes](memory/docs/project.md) · [Credits](docs/open-films.md)
+[Release notes](docs/releases/0.21.3.md) · [Technical notes](memory/docs/project.md) · [Credits](docs/open-films.md)

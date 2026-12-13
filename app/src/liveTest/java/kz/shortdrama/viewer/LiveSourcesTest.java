@@ -46,6 +46,23 @@ public class LiveSourcesTest {
         System.out.println("dramawave: titles=" + rows.size() + ", sample episodes=" + episodes.size());
     }
 
+    @Test public void originalRussianCatalogsKeepRealFirstAndLastNumbers() throws Exception {
+        for (String source : new String[]{"dramawave", "moboreels"}) {
+            List<VibeSource.Drama> catalog = NartoSource.catalog(source, "");
+            assertFalse(catalog.isEmpty());
+            VibeSource.Drama title = catalog.get(0);
+            List<Integer> numbers = PublishedEpisodes.load(title);
+            assertFalse(numbers.isEmpty());
+            assertEquals(1, (int) numbers.get(0));
+            assertEquals(numbers.size(), new java.util.HashSet<>(numbers).size());
+            List<Integer> sample = PublishedEpisodes.bundled(title);
+            if (!sample.isEmpty()) assertEquals(sample, numbers);
+            for (int n : numbers) assertFalse(ReferenceCards.paidBadge(title, n));
+            System.out.printf(Locale.ROOT, "%s: %s / %s · total=%d, first=%d, last=%d%n", source, title.id, title.title,
+                    numbers.size(), numbers.get(0), numbers.get(numbers.size() - 1));
+        }
+    }
+
     private static void check(String source, String id, String url, int expected) throws Exception {
         List<VibeSource.Drama> titles = OfficialCatalog.load(source);
         assertFalse(source, titles.isEmpty());

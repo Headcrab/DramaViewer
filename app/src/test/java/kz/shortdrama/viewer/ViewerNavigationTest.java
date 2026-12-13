@@ -182,20 +182,31 @@ public class ViewerNavigationTest {
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
 
-    @Test public void catalogOnlyTitlesNeverCreateClosedRowsOrPlayLinks() throws Exception {
+    @Test public void legacyGridIncludesPaidRowsWithoutStartingPlayersOrExternalLinks() throws Exception {
         await("Что посмотреть");
         assertNull(find(root, "Переродилась, чтобы полюбить того самого"));
         tap("ReelShort");
         tap("Переродилась, чтобы полюбить того самого");
-        await("Нет видео для просмотра в приложении");
+        await("Серий: 91");
         assertNull(find(root, "Скачать сериал полностью"));
         assertNull(find(root, "Смотреть · серия 1"));
-        assertNull(find(root, "Серия 1"));
+        assertNotNull(find(root, "Серия 1"));
+        assertNotNull(find(root, "Серия 9"));
+        assertNotNull(find(root, "Серия 10, платная"));
+        assertNotNull(find(root, "Серия 91, платная"));
+        assertNull(find(root, "1–30"));
         assertNull(find(root, "91–91"));
-        assertNull(find(root, "91"));
+        assertNotNull(find(root, "91"));
+        assertEquals(91, grid(root).getChildCount());
+        assertEquals(6, grid(root).getColumnCount());
+        tap("91");
+        android.app.AlertDialog info = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(info);
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        info.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
         assertEquals("[]", activity.getPreferences(Context.MODE_PRIVATE).getString("history", "[]"));
-        screenshot("reference-only");
+        screenshot("reelshort-full-index");
         tap("Добавить своё видео");
         android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
         assertNotNull(dialog);
@@ -242,18 +253,18 @@ public class ViewerNavigationTest {
         await("Серия 91");
         assertNull(find(root, "Серия 7"));
         tap(title.title + ", ReelShort · С устройства");
-        await("Серий: 2");
+        await("Серий: 91");
         assertNotNull(find(root, "Серия 5"));
-        assertNotNull(find(root, "Серия 91"));
-        assertNull(find(root, "Серия 6"));
-        assertNull(find(root, "Серия 90"));
+        assertNotNull(find(root, "Серия 91, платная"));
+        assertNotNull(find(root, "Серия 6"));
+        assertNotNull(find(root, "Серия 90, платная"));
         assertNull(find(root, "Скачать сериал полностью"));
         assertNotNull(find(root, "Продолжить · серия 91"));
         assertTrue(find(root, "Серия 5").performLongClick());
         await("Серия 5, просмотрена");
         assertNotNull(find(root, "Продолжить · серия 91"));
         screenshot("sparse-episodes");
-        assertTrue(find(root, "Серия 91").performLongClick());
+        assertTrue(find(root, "Серия 91, платная").performLongClick());
         await("Смотреть · серия 5");
         activity.onBackPressed();
         await("Что посмотреть");
@@ -268,12 +279,63 @@ public class ViewerNavigationTest {
         activity.getPreferences(Context.MODE_PRIVATE).edit().putString("history", history).commit();
         tap("История");
         tap(title.title);
-        await("Нет видео для просмотра в приложении");
-        assertNull(find(root, "Серия 91"));
+        await("Серий: 91");
+        assertNotNull(find(root, "Серия 91, платная"));
+        assertNull(find(root, "Продолжить · серия 91"));
         activity.onBackPressed();
         tap("Каталог");
         assertNull(find(root, "Продолжить просмотр"));
         assertEquals(history, activity.getPreferences(Context.MODE_PRIVATE).getString("history", ""));
+    }
+
+    private android.widget.GridLayout grid(View view) {
+        if (view instanceof android.widget.GridLayout found) return found;
+        if (view instanceof ViewGroup group) for (int i = 0; i < group.getChildCount(); i++) {
+            android.widget.GridLayout nested = grid(group.getChildAt(i));
+            if (nested != null) return nested;
+        }
+        return null;
+    }
+
+    @Test public void allFiveOriginalCatalogsUseOneContinuousGridAndNoOtherProviderDoes() throws Exception {
+        VibeSource.Drama[] titles = {
+                ReferenceCards.titles("vibeshort", null).get(0),
+                ReelSource.loadCatalog().get(0),
+                new VibeSource.Drama("mlkgXXTTqY", "", "Система подарила мне трёх девушек", "", "", "ru", "dramawave"),
+                new VibeSource.Drama("214902418", "", "Богиня из супермаркета", "", "", "ru", "moboreels"),
+                ReferenceCards.titles("shortmax", null).get(3),
+                new VibeSource.Drama("probivaya-lyod", "", "Пробивая лёд", "", "", "ru", "ivi"),
+                new VibeSource.Drama("roman-bez-pamyati", "", "Роман без памяти", "", "", "ru", "stories")
+        };
+        int[] totals = {30, 91, 30, 50, 36, 0, 0};
+        org.json.JSONArray bookmarks = new org.json.JSONArray();
+        for (VibeSource.Drama title : titles) bookmarks.put(new org.json.JSONObject(EpisodeFiles.describe(title, 1)));
+        activity.getPreferences(Context.MODE_PRIVATE).edit().putString("bookmarks", bookmarks.toString()).commit();
+        tap("Закладки");
+        for (int i = 0; i < titles.length; i++) {
+            tap(titles[i].title);
+            if (totals[i] == 0) {
+                await("Нет видео для просмотра в приложении");
+                assertNull(grid(root));
+            } else {
+                await("Серий: " + totals[i]);
+                assertEquals(titles[i].source, totals[i], grid(root).getChildCount());
+                assertNotNull(find(root, "1"));
+                assertNotNull(find(root, Integer.toString(totals[i])));
+                if (i == 4) {
+                    assertNotNull(find(root, "Серия 7"));
+                    assertNotNull(find(root, "Серия 8, платная"));
+                    screenshot("shortmax-original-grid");
+                }
+                if (i == 2 || i == 3) assertNull(find(root, "$"));
+                assertNull(find(root, "1–30"));
+            }
+            assertNull(find(root, "Скачать сериал полностью"));
+            assertNull(find(root, "Смотреть · серия 1"));
+            assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+            activity.onBackPressed();
+            await("Закладки");
+        }
     }
 
     private View find(View node, String value) {

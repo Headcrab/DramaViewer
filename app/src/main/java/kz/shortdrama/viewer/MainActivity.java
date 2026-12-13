@@ -26,6 +26,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.GridLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -85,6 +86,7 @@ public final class MainActivity extends ViewerUi {
     private final LinkedHashSet<String> failedCatalogSources = new LinkedHashSet<>();
     private final ArrayList<Future<?>> catalogRequests = new ArrayList<>();
     private CatalogCache catalogCache;
+    private EpisodeListCache listCache;
     private CatalogCache.Snapshot catalogSnapshot;
     private int visibleCatalogRows;
     private boolean catalogRefreshFailed;
@@ -115,6 +117,7 @@ public final class MainActivity extends ViewerUi {
         super.onCreate(state);
         nextEpisodePreloader = new NextEpisodePreloader(this, io);
         catalogCache = new CatalogCache(getCacheDir());
+        listCache = new EpisodeListCache(getCacheDir());
         offline = new OfflineStore(this);
         episodesOnDevice = new EpisodeFiles(this);
         transfers.execute(offline::recover);
@@ -296,7 +299,8 @@ public final class MainActivity extends ViewerUi {
     private String catalogLabel(VibeSource.Drama drama) {
         String label = sourceName(drama.source);
         if (OpenFilms.SOURCE.equals(drama.source)) return label;
-        return label + (episodesOnDevice.hasTitle(drama) ? " · С устройства" : " · Карточка");
+        return label + (episodesOnDevice.hasTitle(drama) ? " · С устройства"
+                : PublishedEpisodes.supports(drama.source) ? " · Серии" : " · Карточка");
     }
 
     private void leavePage() {
@@ -766,6 +770,7 @@ public final class MainActivity extends ViewerUi {
             addContinueCard(body);
             String note = WATCH_NOW.equals(source) ? "Видео для встроенного плеера"
                     : OpenFilms.SOURCE.equals(source) ? "Встроенный плеер · есть загрузка без интернета"
+                    : PublishedEpisodes.supports(source) ? "Списки серий · видео для плеера в «Что посмотреть»"
                     : "Подборка карточек. Видео в плеере собраны в «Что посмотреть».";
             if (!note.isEmpty()) {
                 body.addView(text(note, 13, MUTED, false));
@@ -1124,10 +1129,11 @@ public final class MainActivity extends ViewerUi {
         toolbar.addView(bookmark, new LinearLayout.LayoutParams(dp(48), dp(48)));
         LinearLayout details = paddedList();
         LinearLayout header = row();
-        header.addView(poster(drama, 16), new LinearLayout.LayoutParams(dp(108), dp(150)));
+        boolean originalList = PublishedEpisodes.supports(drama.source);
+        if (!originalList) header.addView(poster(drama, 16), new LinearLayout.LayoutParams(dp(108), dp(150)));
         LinearLayout info = column();
-        info.setPadding(dp(16), 0, 0, 0);
-        TextView title = text(drama.title, 21, Color.WHITE, true);
+        if (!originalList) info.setPadding(dp(16), 0, 0, 0);
+        TextView title = text(drama.title, originalList ? 22 : 21, Color.WHITE, true);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         info.addView(title);
         addGap(info, 10);
@@ -1150,15 +1156,19 @@ public final class MainActivity extends ViewerUi {
         // Catalog totals and teaser links are not playback candidates. Build immediately
         // from verified media and persisted user selections, even with no connectivity.
         order = WatchOrder.forTitle(drama, episodesOnDevice);
+        if (resumeEpisode > 0 && order.entries.containsKey(resumeEpisode)) {
+            play(drama, resumeEpisode);
+            return;
+        }
+        if (originalList) {
+            showPublishedEpisodes(drama, count, content);
+            return;
+        }
         if (order.numbers.isEmpty()) {
             count.setText("Карточка сериала");
             content.addView(text("Нет видео для просмотра в приложении", 17, Color.WHITE, true));
             addGap(content, 12);
             addFileButton(content, drama);
-            return;
-        }
-        if (resumeEpisode > 0 && order.entries.containsKey(resumeEpisode)) {
-            play(drama, resumeEpisode);
             return;
         }
         JSONObject last = historyEntry(drama);
@@ -1184,6 +1194,150 @@ public final class MainActivity extends ViewerUi {
             addGap(content, 16);
             addFileButton(content, drama);
         }
+    }
+
+    /** The original five catalogs display their full publication lists, not the playback queue. */
+    private void showPublishedEpisodes(VibeSource.Drama drama, TextView count, LinearLayout content) {
+        boolean remote = PublishedEpisodes.networkSource(drama.source);
+        List<Integer> initial = PublishedEpisodes.bundled(drama);
+        // A chosen file must be available immediately, even when the catalog cannot be reached.
+        renderPublished(drama, count, content, initial, remote && initial.isEmpty(), false);
+        if (!remote) return;
+        int request = generation;
+        io.execute(() -> {
+            EpisodeListCache.Snapshot cached = listCache.read(drama, System.currentTimeMillis());
+            if (request != generation) return;
+            List<Integer> saved = cached == null ? initial : cached.numbers;
+            boolean network = hasNetwork();
+            if (cached != null || !network) {
+                postPublished(request, drama, count, content, saved, saved.isEmpty() && !network);
+                if (!network || (cached != null && cached.fresh)) return;
+            }
+            try {
+                List<Integer> rows = PublishedEpisodes.load(drama);
+                if (request != generation) return;
+                listCache.write(drama, rows);
+                if (!rows.equals(saved)) postPublished(request, drama, count, content, rows, false);
+            } catch (IOException unavailable) {
+                if (saved.isEmpty()) postPublished(request, drama, count, content, saved, true);
+            }
+        });
+    }
+
+    private void postPublished(int request, VibeSource.Drama drama, TextView count,
+                               LinearLayout content, List<Integer> rows, boolean failed) {
+        main.post(() -> {
+            if (request == generation && section.equals("drama") && selected == drama && !isDestroyed()) {
+                renderPublished(drama, count, content, rows, false, failed);
+            }
+        });
+    }
+
+    private void renderPublished(VibeSource.Drama drama, TextView count, LinearLayout content,
+                                 List<Integer> published, boolean pending, boolean failed) {
+        List<Integer> numbers = PublishedEpisodes.display(published, order);
+        content.removeAllViews();
+        if (numbers.isEmpty()) count.setText(sourceName(drama.source));
+        else count.setText(getString(R.string.episode_count, numbers.size()));
+        if (!order.numbers.isEmpty()) {
+            JSONObject last = historyEntry(drama);
+            int previous = last == null ? 0 : last.optInt("episode");
+            boolean finished = last != null && last.optBoolean("finalEpisode");
+            int target = order.resume(previous, finished, watched(drama));
+            Button action = primary("", 0, null);
+            updateEpisodeAction(action, drama, target, previous > 0 && (!finished || target > previous));
+            content.addView(action, new LinearLayout.LayoutParams(-1, -2));
+            addGap(content, 13);
+        }
+        content.addView(text("Серии", 17, Color.WHITE, true));
+        addGap(content, 7);
+        if (!numbers.isEmpty()) {
+            String hint = order.numbers.isEmpty()
+                    ? "Выберите номер, чтобы добавить своё видео."
+                    : "С видео на устройстве: " + order.numbers.size() + ". Удерживайте такой номер для отметки.";
+            content.addView(text(hint, 13, MUTED, false));
+            addGap(content, 9);
+            GridLayout grid = new GridLayout(this);
+            int columns = Math.max(1, Math.min(8, (getResources().getConfiguration().screenWidthDp - 32) / 60));
+            grid.setColumnCount(columns);
+            Set<String> watched = watched(drama);
+            for (int number : numbers) {
+                String label = Integer.toString(number);
+                boolean completed = watched.contains(label);
+                boolean paid = ReferenceCards.paidBadge(drama, number);
+                boolean available = order.entries.containsKey(number);
+                FrameLayout cell = new FrameLayout(this);
+                Button entry = button(label);
+                entry.setStateListAnimator(null);
+                entry.setContentDescription("Серия " + label + (paid ? ", платная" : "")
+                        + (completed ? ", просмотрена" : ""));
+                if (completed) {
+                    entry.setTextColor(ACCENT);
+                    entry.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_watched, 0, 0, 0);
+                    entry.setCompoundDrawableTintList(ColorStateList.valueOf(ACCENT));
+                    entry.setCompoundDrawablePadding(dp(2));
+                } else if (available) entry.setTextColor(MINT);
+                entry.setMinWidth(0);
+                entry.setMinimumWidth(0);
+                entry.setPadding(dp(4), 0, dp(4), 0);
+                if (available) {
+                    entry.setOnClickListener(v -> play(drama, number));
+                    entry.setOnLongClickListener(v -> {
+                        toggleWatched(drama, number, completed);
+                        renderPublished(drama, count, content, published, pending, failed);
+                        return true;
+                    });
+                } else {
+                    // Neither the badge nor a visible number is a playable stream.
+                    entry.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Серия " + label)
+                            .setMessage("Для этой серии нет видео во встроенном плеере. Можно выбрать свой файл с устройства.")
+                            .setNegativeButton("Закрыть", null)
+                            .setPositiveButton("Выбрать видео", (dialog, which) -> chooseEpisodeFile(drama, number))
+                            .show());
+                }
+                cell.addView(entry, new FrameLayout.LayoutParams(-1, -1));
+                if (paid) {
+                    TextView badge = text("$", 10, Color.rgb(245, 200, 92), true);
+                    badge.setPadding(0, dp(2), dp(5), 0);
+                    badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    badge.setClickable(false);
+                    badge.setFocusable(false);
+                    cell.addView(badge, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END));
+                }
+                GridLayout.LayoutParams params = new GridLayout.LayoutParams(
+                        GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
+                params.width = 0;
+                params.height = dp(48);
+                params.setMargins(0, 0, dp(5), dp(5));
+                grid.addView(cell, params);
+            }
+            content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+        }
+        if (pending) content.addView(text("Загрузка серий…", 14, MUTED, false));
+        else if (failed) {
+            content.addView(text("Не удалось загрузить серии. Проверьте подключение.", 14, MUTED, false));
+            Button retry = button("Повторить");
+            retry.setOnClickListener(v -> showPublishedEpisodes(drama, count, content));
+            content.addView(retry);
+        } else if (numbers.isEmpty()) {
+            content.addView(text("Серии не найдены.", 14, MUTED, false));
+        }
+        addGap(content, 12);
+        addFileButton(content, drama);
+    }
+
+    private int toggleWatched(VibeSource.Drama drama, int number, boolean completed) {
+        String label = Integer.toString(number);
+        Set<String> changed = new HashSet<>(watched(drama));
+        if (completed) changed.remove(label); else changed.add(label);
+        getPreferences(MODE_PRIVATE).edit().putStringSet(watchedEpisodesKey(drama), changed).apply();
+        int following = order.next(number);
+        boolean finished = !completed && following == 0;
+        int next = !completed && !finished ? following : number;
+        if (!completed) getPreferences(MODE_PRIVATE).edit().remove(positionKey(drama, number)).apply();
+        recordHistory(drama, next, finished);
+        toast(completed ? "Отметка снята" : "Серия отмечена как просмотренная");
+        return finished ? 0 : next;
     }
 
     private void addFileButton(LinearLayout content, VibeSource.Drama drama) {
@@ -1253,19 +1407,10 @@ public final class MainActivity extends ViewerUi {
                 button.setContentDescription("Серия " + label + (completed ? ", просмотрена" : ""));
                 button.setOnClickListener(v -> play(drama, number));
                 button.setOnLongClickListener(v -> {
-                    Set<String> changed = new HashSet<>(getPreferences(MODE_PRIVATE)
-                            .getStringSet(watchedEpisodesKey(drama), Collections.emptySet()));
-                    if (completed) changed.remove(label); else changed.add(label);
-                    getPreferences(MODE_PRIVATE).edit().putStringSet(watchedEpisodesKey(drama), changed).apply();
-                    int following = order.next(number);
-                    boolean finished = !completed && following == 0;
-                    int next = !completed && !finished ? following : number;
-                    if (!completed) getPreferences(MODE_PRIVATE).edit().remove(positionKey(drama, number)).apply();
-                    recordHistory(drama, next, finished);
-                    int focus = finished ? order.numbers.get(0) : next;
-                    updateEpisodeAction(action, drama, focus, !finished);
+                    int next = toggleWatched(drama, number, completed);
+                    int focus = next > 0 ? next : order.numbers.get(0);
+                    updateEpisodeAction(action, drama, focus, next > 0);
                     episodeGrid(drama, action, parent, focus, page);
-                    toast(completed ? "Отметка снята" : "Серия отмечена как просмотренная");
                     return true;
                 });
                 cell.addView(button, new FrameLayout.LayoutParams(-1, -1));

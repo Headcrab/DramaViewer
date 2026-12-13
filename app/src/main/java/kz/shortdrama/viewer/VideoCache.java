@@ -62,8 +62,7 @@ final class VideoCache {
     }
 
     static boolean isHls(VibeSource.Drama drama, Uri uri) {
-        return drama.source.equals("vibeshort")
-                || Util.inferContentType(uri) == C.CONTENT_TYPE_HLS;
+        return Util.inferContentType(uri) == C.CONTENT_TYPE_HLS;
     }
 
     private static synchronized SimpleCache openCache(Context context) {

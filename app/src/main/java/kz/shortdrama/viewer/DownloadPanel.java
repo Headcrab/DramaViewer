@@ -22,7 +22,6 @@ final class DownloadPanel {
     interface Actions {
         void play(OpenFilms.Film film);
         void browse();
-        void open(String address);
         void notify(String message);
         void work(Runnable task);
     }
@@ -97,6 +96,68 @@ final class DownloadPanel {
         list.post(update);
     }
 
+    void series(LinearLayout list, SeriesDownload plan) {
+        if (plan == null) return;
+        ui.addGap(list, 10);
+        Button all = ui.button("Скачать сериал полностью");
+        all.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_offline, 0, 0, 0);
+        all.setCompoundDrawablePadding(ui.dp(6));
+        all.setCompoundDrawableTintList(ColorStateList.valueOf(ACCENT));
+        list.addView(all, new LinearLayout.LayoutParams(-1, -2));
+        ui.addGap(list, 6);
+        TextView summary = ui.text("", 13, MUTED, false);
+        list.addView(summary);
+        all.setOnClickListener(v -> {
+            SeriesDownload current = plan.refresh(store);
+            if (current.pending.isEmpty()) return;
+            new AlertDialog.Builder(ui).setTitle("Скачать сериал полностью?")
+                    .setMessage(current.confirmation())
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Скачать", (dialog, which) -> actions.work(() -> {
+                        try {
+                            int added = current.enqueue(store);
+                            actions.notify(added == 0 ? "Все серии уже скачаны или в очереди"
+                                    : "Добавлено в очередь: " + added);
+                        } catch (IOException failure) {
+                            ui.main.post(() -> {
+                                if (list.isAttachedToWindow() && !ui.isFinishing()) {
+                                    new AlertDialog.Builder(ui).setTitle("Загрузка сериала")
+                                            .setMessage(failure.getMessage()).setPositiveButton("Понятно", null).show();
+                                } else actions.notify(failure.getMessage());
+                            });
+                        }
+                    })).show();
+        });
+        Runnable update = new Runnable() {
+            String previous;
+            @Override public void run() {
+                SeriesDownload state = plan.refresh(store);
+                String text = state.summary();
+                if (!text.equals(previous)) {
+                    previous = text;
+                    boolean canStart = !state.pending.isEmpty();
+                    all.setEnabled(canStart);
+                    all.setText(canStart ? "Скачать сериал полностью" : state.ready == state.films.size()
+                            ? "Сериал скачан полностью" : "Все оставшиеся серии в очереди");
+                    all.setTextColor(canStart ? Color.WHITE : MINT);
+                    summary.setText(text);
+                }
+                if (list.isAttachedToWindow()) list.postDelayed(this, 850);
+            }
+        };
+        list.post(update);
+    }
+
+    private void credits(OpenFilms.Film film) {
+        String license = film.license.endsWith("/us/") ? "CC BY 3.0 US" : "CC BY 3.0";
+        String source = film.credits.substring(film.credits.lastIndexOf('/') + 1);
+        new AlertDialog.Builder(ui).setTitle(film.title)
+                .setMessage(film.creator + "\n\n" + license + " · видео без изменений"
+                        + "\nInternet Archive · " + source
+                        + "\n\nАвторство, источник и лицензия указаны в документации DramaViewer.")
+                .setPositiveButton("Закрыть", null).show();
+    }
+
     void details(LinearLayout list, VibeSource.Drama drama) {
         OpenFilms.Film first = OpenFilms.find(drama, 1);
         if (first == null) return;
@@ -109,33 +170,11 @@ final class DownloadPanel {
         for (OpenFilms.Film film : OpenFilms.ALL) {
             if (OpenFilms.find(drama, film.number) == film) addFilm(list, film, false);
         }
-        if (OpenFilms.find(drama, 2) != null) {
-            Button all = ui.button("Скачать все серии");
-            all.setOnClickListener(v -> {
-                long bytes = 0;
-                for (OpenFilms.Film film : OpenFilms.ALL) {
-                    if (OpenFilms.find(drama, film.number) == film && !store.ready(film) && !store.active(film)) {
-                        bytes += film.bytes - store.bytes(film);
-                    }
-                }
-                if (bytes == 0) { actions.notify("Все серии уже сохранены или в очереди"); return; }
-                new AlertDialog.Builder(ui).setTitle("Скачать оставшиеся серии?")
-                        .setMessage("Потребуется ещё " + size(bytes) + ".")
-                        .setNegativeButton("Отмена", null)
-                        .setPositiveButton("Скачать", (dialog, which) -> {
-                            for (OpenFilms.Film film : OpenFilms.ALL) {
-                                if (OpenFilms.find(drama, film.number) == film) enqueue(film);
-                            }
-                        }).show();
-            });
-            list.addView(all, new LinearLayout.LayoutParams(-1, -2));
-            ui.addGap(list, 12);
-        }
         list.addView(ui.text(first.creator + " · видео без изменений", 13, MUTED, false));
         Button license = ui.button("Лицензия CC BY 3.0");
         license.setTextColor(ACCENT);
         license.setBackground(ui.touchBackground(Color.TRANSPARENT, 12));
-        license.setOnClickListener(v -> actions.open(first.license));
+        license.setOnClickListener(v -> credits(first));
         list.addView(license);
     }
 
@@ -168,10 +207,10 @@ final class DownloadPanel {
         play.setBackground(ui.touchBackground(Color.TRANSPARENT, 10));
         play.setOnClickListener(v -> actions.play(film));
         buttons.addView(play, new LinearLayout.LayoutParams(0, -2, 1));
-        Button credits = ui.button("Источник");
+        Button credits = ui.button("Об авторе");
         credits.setTextColor(MUTED);
         credits.setBackground(ui.touchBackground(Color.TRANSPARENT, 10));
-        credits.setOnClickListener(v -> actions.open(film.credits));
+        credits.setOnClickListener(v -> credits(film));
         buttons.addView(credits, new LinearLayout.LayoutParams(0, -2, 1));
         Button clear = ui.button("Сбросить");
         clear.setTextColor(ACCENT);
@@ -222,14 +261,15 @@ final class DownloadPanel {
                     action.setImageTintList(ColorStateList.valueOf(saved ? MUTED : ACCENT));
                     action.setTooltipText(hint);
                     action.setContentDescription(hint + ": " + film.title);
-                    play.setText(saved ? "Смотреть офлайн" : "Смотреть онлайн");
+                    play.setText(saved ? "Смотреть офлайн" : "Смотреть");
                     play.setVisibility((library && !saved) || !failure.isEmpty() ? View.GONE : View.VISIBLE);
                     clear.setVisibility(failure.isEmpty() ? View.GONE : View.VISIBLE);
                 }
                 if (card.isAttachedToWindow()) card.postDelayed(this, 850);
             }
         };
-        card.post(refresh);
+        refresh.run();
+        if (!card.isAttachedToWindow()) card.post(refresh);
     }
 
     private void enqueue(OpenFilms.Film film) {

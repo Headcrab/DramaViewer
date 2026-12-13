@@ -66,6 +66,8 @@ public class ViewerNavigationTest {
         tap("Каминандес");
         await("Серий: 3 · Можно скачать");
         assertNotNull(find(root, "Скачать: Llama Drama"));
+        assertNotNull(find(root, "Смотреть"));
+        assertNull(find(root, "Смотреть онлайн"));
         screenshot("title");
         tap("Добавить в закладки");
         assertNotNull(find(root, "Убрать из закладок"));
@@ -138,6 +140,65 @@ public class ViewerNavigationTest {
         tap("Каминандес");
         await("Смотреть · серия 1");
         screenshot("small-title");
+    }
+
+    @Test public void wholeSeriesRequiresConfirmationAndShowsProgressInTheSameCard() throws Exception {
+        tap("Каминандес");
+        tap("Скачать сериал полностью");
+        android.app.AlertDialog prompt = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(prompt);
+        String copy = Shadows.shadowOf(prompt).getMessage().toString();
+        assertTrue(copy.contains("Серий: 3"));
+        assertTrue(copy.contains("300,0 МБ"));
+        assertTrue(copy.contains("Wi-Fi"));
+        OfflineStore store = new OfflineStore(activity);
+        for (int i = 0; i < 3; i++) assertNull(store.ticket(OpenFilms.ALL.get(i)));
+        prompt.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+        tap("Скачать сериал полностью");
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+                .getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        await("Все оставшиеся серии в очереди");
+        for (int i = 0; i < 3; i++) assertTrue(store.active(OpenFilms.ALL.get(i)));
+        screenshot("queued");
+        tap("Отменить загрузку: Llama Drama");
+        await("Скачать сериал полностью");
+        tap("Скачать сериал полностью");
+        String remainder = Shadows.shadowOf(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog())
+                .getMessage().toString();
+        assertTrue(remainder.contains("Осталось добавить: 1 · 35,1 МБ"));
+        for (int i = 0; i < 3; i++) store.remove(OpenFilms.ALL.get(i));
+    }
+
+    @Test public void singleFilmCreditsAndLicenseStayInApp() throws Exception {
+        tap("Синтел");
+        await("Скачать: Sintel");
+        assertNull(find(root, "Скачать сериал полностью"));
+        tap("Об авторе");
+        android.app.AlertDialog credits = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(Shadows.shadowOf(credits).getMessage().toString().contains("Blender Foundation"));
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        credits.dismiss();
+        tap("Лицензия CC BY 3.0");
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+    }
+
+    @Test public void nonNativeNumbersStayVisibleWithoutBrowserOrHistorySideEffects() throws Exception {
+        tap("ReelShort");
+        tap("Переродилась, чтобы полюбить того самого");
+        await("Серий: 91");
+        assertNull(find(root, "Скачать сериал полностью"));
+        assertNull(find(root, "Смотреть · серия 1"));
+        tap("91–91");
+        tap("Серия 91, нет видео для плеера");
+        android.app.AlertDialog notice = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertEquals("Серия 91 недоступна", Shadows.shadowOf(notice).getTitle());
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        assertEquals("[]", activity.getPreferences(Context.MODE_PRIVATE).getString("history", "[]"));
+        notice.dismiss();
+        tap("Выбрать свой файл · серия 1");
+        android.content.Intent next = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT, next.getAction());
+        assertNull(next.getData());
     }
 
     private View find(View node, String value) {

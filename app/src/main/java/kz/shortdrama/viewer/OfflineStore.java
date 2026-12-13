@@ -30,10 +30,16 @@ final class OfflineStore {
         scheduler = this.context.getSystemService(JobScheduler.class);
     }
 
+    long availableBytes() {
+        return FilmTransfer.availableBytes(directory.isDirectory() ? directory : context.getNoBackupFilesDir());
+    }
+
     boolean wifiOnly() { return prefs.getBoolean("unmetered", true); }
 
     void setWifiOnly(boolean enabled) {
-        prefs.edit().putBoolean("unmetered", enabled).apply();
+        synchronized (OfflineStore.class) {
+            prefs.edit().putBoolean("unmetered", enabled).apply();
+        }
     }
 
     File destination(OpenFilms.Film film) {

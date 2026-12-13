@@ -63,7 +63,11 @@ import java.util.concurrent.Future;
 @UnstableApi
 public final class MainActivity extends ViewerUi {
     private static final List<String> CATALOG_SOURCES = Arrays.asList(
-            "vibeshort", "ivi", "stories", OpenFilms.SOURCE, "shortmax", "moboreels", "dramawave", "reelshort");
+            OpenFilms.SOURCE, "vibeshort", "ivi", "stories", "shortmax", "moboreels", "dramawave", "reelshort");
+    private static final int PICK_EPISODE = 240;
+    private EpisodeFiles episodesOnDevice;
+    private String pendingTitle;
+    private int pendingNumber;
     private final ExecutorService io = Executors.newFixedThreadPool(5);
     private final ExecutorService transfers = Executors.newSingleThreadExecutor();
     private final Map<Integer, VibeSource.Episode> episodesByNumber = new LinkedHashMap<>();
@@ -95,7 +99,7 @@ public final class MainActivity extends ViewerUi {
     private String query = "";
     private String section = "catalog";
     private String previousSection = "catalog";
-    private String source = "vibeshort";
+    private String source = OpenFilms.SOURCE;
     private int pendingCatalogPages;
     private volatile int generation;
     private boolean loading;
@@ -114,6 +118,7 @@ public final class MainActivity extends ViewerUi {
         nextEpisodePreloader = new NextEpisodePreloader(this, io);
         catalogCache = new CatalogCache(getCacheDir());
         offline = new OfflineStore(this);
+        episodesOnDevice = new EpisodeFiles(this);
         transfers.execute(offline::recover);
         downloads = new DownloadPanel(this, offline, new DownloadPanel.Actions() {
             @Override public void play(OpenFilms.Film film) {
@@ -131,14 +136,15 @@ public final class MainActivity extends ViewerUi {
                 showCatalog();
                 loadResults(true);
             }
-            @Override public void open(String address) { openExternal(Uri.parse(address)); }
             @Override public void notify(String message) { toast(message); }
             @Override public void work(Runnable task) { transfers.execute(task); }
         });
         compact = getPreferences(MODE_PRIVATE).getBoolean("compact_cards", false);
-        source = getPreferences(MODE_PRIVATE).getString("catalog_source", "vibeshort");
-        if (!CATALOG_SOURCES.contains(source)) source = "vibeshort";
+        source = getPreferences(MODE_PRIVATE).getString("catalog_source", OpenFilms.SOURCE);
+        if (!CATALOG_SOURCES.contains(source)) source = OpenFilms.SOURCE;
         if (state != null) {
+            pendingTitle = state.getString("pendingTitle");
+            pendingNumber = state.getInt("pendingNumber");
             query = state.getString("query", "");
             resumeCatalogScroll = state.getInt("scroll", 0);
         }
@@ -172,6 +178,8 @@ public final class MainActivity extends ViewerUi {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putString("pendingTitle", pendingTitle);
+        out.putInt("pendingNumber", pendingNumber);
         out.putString("query", query);
         out.putString("section", section);
         out.putInt("scroll", "catalog".equals(section) && catalogScroll != null ? catalogScroll.getScrollY() : catalogScrollY);
@@ -183,10 +191,88 @@ public final class MainActivity extends ViewerUi {
         });
     }
 
-    private void openExternal(Uri uri) {
-        if (!OfficialCatalog.safeHttps(uri)) { toast("Ссылка на площадку недоступна"); return; }
-        try { startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)); }
-        catch (android.content.ActivityNotFoundException | SecurityException missing) { toast("Нет приложения для открытия ссылки"); }
+    private boolean playable(VibeSource.Drama drama, VibeSource.Episode entry) {
+        return entry != null && (episodesOnDevice.find(drama, entry.number) != null
+                || EpisodeRoutes.nativePlayer(drama, entry));
+    }
+
+    private boolean devicePlayback(VibeSource.Drama drama, int number) {
+        return episodesOnDevice.find(drama, number) != null || offline.ready(OpenFilms.find(drama, number));
+    }
+
+    private void unavailable(VibeSource.Drama drama, int number) {
+        new AlertDialog.Builder(this)
+                .setTitle("Серия " + number + " недоступна")
+                .setMessage("Поставщик не предоставил видео для встроенного плеера. Если у вас есть свой файл этой серии, его можно смотреть здесь.")
+                .setPositiveButton("Выбрать видео", (dialog, which) -> chooseEpisodeFile(drama, number))
+                .setNegativeButton("Закрыть", null).show();
+    }
+
+    private void manageFile(VibeSource.Drama drama, int number) {
+        new AlertDialog.Builder(this).setTitle("Файл серии " + number)
+                .setMessage("Привязка действует только в DramaViewer. Сам файл останется на устройстве.")
+                .setPositiveButton("Заменить", (dialog, which) -> chooseEpisodeFile(drama, number))
+                .setNeutralButton("Отвязать", (dialog, which) -> {
+                    releasePlayer();
+                    episodesOnDevice.detach(drama, number);
+                    getPreferences(MODE_PRIVATE).edit().remove(positionKey(drama, number)).apply();
+                    showDrama(drama);
+                    toast("Файл отвязан");
+                })
+                .setNegativeButton("Закрыть", null).show();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void chooseEpisodeFile(VibeSource.Drama drama, int number) {
+        if (!episodesByNumber.containsKey(number) || OpenFilms.SOURCE.equals(drama.source)) return;
+        pendingTitle = EpisodeFiles.describe(drama, Collections.max(episodeNumbers));
+        pendingNumber = number;
+        try { startActivityForResult(EpisodeFiles.picker(), PICK_EPISODE); }
+        catch (android.content.ActivityNotFoundException | SecurityException error) {
+            pendingTitle = null;
+            toast("Android не может открыть выбор видео");
+        }
+    }
+
+    @Override @SuppressWarnings("deprecation")
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_EPISODE || pendingTitle == null) return;
+        String title = pendingTitle;
+        int number = pendingNumber;
+        pendingTitle = null;
+        pendingNumber = 0;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        VibeSource.Drama drama = EpisodeFiles.parse(title);
+        if (drama == null) return;
+        int current = generation;
+        Uri uri = data.getData();
+        transfers.execute(() -> {
+            try {
+                episodesOnDevice.attach(drama, number, new JSONObject(title).getInt("total"), uri);
+                main.post(() -> {
+                    if (isDestroyed() || isFinishing()) return;
+                    // releaseVideo persists the last frame. Discard that position *after* releasing
+                    // the previous document, so a replacement begins at 0 rather than mid-scene.
+                    if (current == generation && playingDrama != null && playingNumber == number
+                            && EpisodeFiles.key(playingDrama).equals(EpisodeFiles.key(drama))) releaseVideo();
+                    getPreferences(MODE_PRIVATE).edit().remove(positionKey(drama, number)).apply();
+                    if (current != generation) { toast("Видео доступно в загрузках"); return; }
+                    if (selected != null && EpisodeFiles.key(selected).equals(EpisodeFiles.key(drama))
+                            && episodesByNumber.containsKey(number)) {
+                        play(selected, number);
+                    } else showDrama(drama, number);
+                });
+            } catch (IOException | SecurityException | IllegalArgumentException | org.json.JSONException invalid) {
+                toast("Не удалось открыть видео. Выберите доступный файл с устройства.");
+            }
+        });
+    }
+
+    private String catalogLabel(VibeSource.Drama drama) {
+        String label = sourceName(drama.source);
+        if (OpenFilms.SOURCE.equals(drama.source) || "vibeshort".equals(drama.source)) return label;
+        return label + (episodesOnDevice.hasTitle(drama) ? " · Ваше видео" : " · Список серий");
     }
 
     private void leavePage() {
@@ -227,7 +313,15 @@ public final class MainActivity extends ViewerUi {
         section = "downloads";
         selected = null;
         base("Загрузки", false);
-        downloads.library(paddedList());
+        LinearLayout list = paddedList();
+        List<VibeSource.Drama> linked = episodesOnDevice.titles();
+        if (!linked.isEmpty()) {
+            list.addView(text("Видео с устройства", 18, Color.WHITE, true));
+            addGap(list, 8);
+            for (VibeSource.Drama drama : linked) addDrama(list, drama);
+            addGap(list, 8);
+        }
+        downloads.library(list);
         navigation();
     }
 
@@ -603,15 +697,9 @@ public final class MainActivity extends ViewerUi {
             addGap(body, 12);
         } else {
             addContinueCard(body);
-            if ("reelshort".equals(source)) {
-                Button all = button("Весь каталог ReelShort  ↗");
-                all.setOnClickListener(v -> openExternal(Uri.parse(ReelSource.HOME)));
-                body.addView(all);
-                addGap(body, 10);
-            }
-            String note = OfficialCatalog.supports(source) ? OfficialCatalog.languageNote(source)
-                    : "dramawave".equals(source) ? "Подборка с пометками дубляжа и озвучки"
-                    : "reelshort".equals(source) ? "Русская подборка · просмотр на ReelShort" : "";
+            String note = OpenFilms.SOURCE.equals(source) ? "Встроенный плеер · есть загрузка без интернета"
+                    : "vibeshort".equals(source) ? "В плеере доступны только открытые серии с совместимым потоком."
+                    : "Список серий · для просмотра можно выбрать своё видео с устройства.";
             if (!note.isEmpty()) {
                 body.addView(text(note, 13, MUTED, false));
                 addGap(body, 12);
@@ -689,7 +777,7 @@ public final class MainActivity extends ViewerUi {
 
     private void addResult(VibeSource.Drama drama) {
         if (compact) { addDrama(resultList, drama); return; }
-        addPosterCard(resultList, drama, sourceName(drama.source), isSaved(drama),
+        addPosterCard(resultList, drama, catalogLabel(drama), isSaved(drama),
                 v -> showDrama(drama), v -> {
                     toggleSaved(drama);
                     toast(isSaved(drama) ? "Добавлено в закладки" : "Удалено из закладок");
@@ -707,6 +795,9 @@ public final class MainActivity extends ViewerUi {
             JSONObject item = recent.optJSONObject(i);
             if (item == null || item.optBoolean("finalEpisode") || item.optInt("episode") < 1) continue;
             if (!isHistorySource(item.optString("source", "vibeshort"))) continue;
+            VibeSource.Drama title = dramaFromJson(item);
+            if (!devicePlayback(title, item.optInt("episode")) && !OpenFilms.SOURCE.equals(title.source)
+                    && !"vibeshort".equals(title.source)) continue;
             last = item;
             break;
         }
@@ -746,7 +837,7 @@ public final class MainActivity extends ViewerUi {
         info.addView(limited(drama.title, 16, Color.WHITE, 2));
         addGap(info, 5);
         JSONObject watched = historyEntry(drama);
-        String caption = sourceName(drama.source);
+        String caption = catalogLabel(drama);
         if (watched != null) caption += "  ·  " + (watched.optBoolean("finalEpisode") ? "Просмотрено" : "Серия " + watched.optInt("episode"));
         info.addView(limited(caption, 12, ACCENT, 2));
         if (!drama.description.isEmpty()) {
@@ -984,6 +1075,12 @@ public final class MainActivity extends ViewerUi {
             showEpisodeList(drama, content, count, OpenFilms.episodes(drama), resumeEpisode);
             return;
         }
+        List<VibeSource.Episode> linked = episodesOnDevice.index(drama);
+        if (!linked.isEmpty() && ("downloads".equals(previousSection)
+                || (resumeEpisode > 0 && episodesOnDevice.find(drama, resumeEpisode) != null))) {
+            showEpisodeList(drama, content, count, linked, resumeEpisode);
+            return;
+        }
         showLoading(content, "Собираем список серий…");
         int request = detailsRequest;
         activeDetails = io.submit(() -> {
@@ -996,7 +1093,8 @@ public final class MainActivity extends ViewerUi {
             } catch (IOException | RuntimeException error) {
                 main.post(() -> {
                     if (request != detailsRequest || !section.equals("drama")) return;
-                    missingEpisodes(drama, content);
+                    if (linked.isEmpty()) missingEpisodes(drama, content);
+                    else showEpisodeList(drama, content, count, linked, resumeEpisode);
                 });
             }
         });
@@ -1004,16 +1102,11 @@ public final class MainActivity extends ViewerUi {
 
     private void missingEpisodes(VibeSource.Drama drama, LinearLayout content) {
         content.removeAllViews();
-        content.addView(text("Не удалось получить список серий. Проверьте подключение или откройте площадку.", 14, MUTED, false));
+        content.addView(text("Не удалось получить список серий. Проверьте подключение и повторите попытку.", 14, MUTED, false));
         addGap(content, 10);
         Button retry = button("Повторить");
         retry.setOnClickListener(v -> showDrama(drama));
         content.addView(retry);
-        Uri page = EpisodeRoutes.series(drama);
-        if (page != null) {
-            addGap(content, 10);
-            content.addView(primary("Открыть " + sourceName(drama.source), R.drawable.ic_external, v -> openExternal(page)));
-        }
     }
 
     private void showEpisodeList(VibeSource.Drama drama, LinearLayout content, TextView count,
@@ -1028,8 +1121,13 @@ public final class MainActivity extends ViewerUi {
         JSONObject last = historyEntry(drama);
         int start = last == null || last.optBoolean("finalEpisode") ? episodeNumbers.get(0) : last.optInt("episode");
         if (!episodesByNumber.containsKey(start)) start = episodeNumbers.get(0);
+        if (!playable(drama, episodesByNumber.get(start)) && (last == null || last.optBoolean("finalEpisode"))) {
+            for (int candidate : episodeNumbers) {
+                if (playable(drama, episodesByNumber.get(candidate))) { start = candidate; break; }
+            }
+        }
         final int number = start;
-        if (resumeEpisode > 0 && EpisodeRoutes.nativePlayer(drama, episodesByNumber.get(resumeEpisode))) {
+        if (resumeEpisode > 0 && playable(drama, episodesByNumber.get(resumeEpisode))) {
             play(drama, resumeEpisode);
             return;
         }
@@ -1038,11 +1136,12 @@ public final class MainActivity extends ViewerUi {
         Button action = primary("", 0, null);
         updateEpisodeAction(action, drama, number, last != null && !last.optBoolean("finalEpisode"));
         content.addView(action, new LinearLayout.LayoutParams(-1, -2));
+        downloads.series(content, SeriesDownload.inspect(drama, episodeNumbers, offline));
         addGap(content, 18);
         content.addView(text("Серии", 18, Color.WHITE, true));
         addGap(content, 6);
         String hint = offlineTitle ? "Выберите номер для просмотра. Загрузки доступны ниже."
-                : "↗ Открывается на площадке. Если отдельной ссылки нет, выберите номер там. Доступ зависит от подписки.";
+                : "Замок означает, что нет видео для плеера. Выберите номер, чтобы добавить свой файл.";
         content.addView(text(hint, 13, MUTED, false));
         if (!offlineTitle) {
             addGap(content, 6);
@@ -1056,13 +1155,15 @@ public final class MainActivity extends ViewerUi {
     }
 
     private void updateEpisodeAction(Button button, VibeSource.Drama drama, int number, boolean resume) {
-        boolean direct = EpisodeRoutes.nativePlayer(drama, episodesByNumber.get(number));
+        boolean direct = playable(drama, episodesByNumber.get(number));
         button.setText(direct ? (resume ? "Продолжить" : "Смотреть") + " · серия " + number
-                : "Открыть " + sourceName(drama.source) + " · " + number);
-        button.setCompoundDrawablesRelativeWithIntrinsicBounds(direct ? R.drawable.player_play : R.drawable.ic_external, 0, 0, 0);
+                : "Выбрать свой файл · серия " + number);
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(direct ? R.drawable.player_play : R.drawable.ic_device_video, 0, 0, 0);
         button.setCompoundDrawablePadding(dp(6));
         button.setCompoundDrawableTintList(ColorStateList.valueOf(INK));
-        button.setOnClickListener(v -> play(drama, number));
+        button.setOnClickListener(v -> {
+            if (direct) play(drama, number); else chooseEpisodeFile(drama, number);
+        });
     }
 
     private void episodeGrid(VibeSource.Drama drama, Button action, LinearLayout parent, int initial, int page) {
@@ -1102,15 +1203,15 @@ public final class MainActivity extends ViewerUi {
                 VibeSource.Episode entry = episodesByNumber.get(number);
                 String label = Integer.toString(number);
                 boolean completed = watched.contains(label);
-                boolean external = !EpisodeRoutes.nativePlayer(drama, entry);
+                boolean unavailable = !playable(drama, entry);
                 FrameLayout cell = new FrameLayout(this);
                 Button button = button(label);
                 button.setTextSize(15);
                 button.setPadding(0, 0, 0, 0);
                 button.setTextColor(completed ? MINT : number == initial ? ACCENT : Color.WHITE);
                 button.setBackground(touchBackground(number == initial ? 0xFF422B36 : SURFACE, 13));
-                button.setContentDescription("Серия " + label + (external ? ", у источника" : "")
-                        + (completed ? ", просмотрена" : "") + (external && !entry.isFree ? ", условия доступа на площадке" : ""));
+                button.setContentDescription("Серия " + label + (unavailable ? ", нет видео для плеера" : "")
+                        + (completed ? ", просмотрена" : ""));
                 button.setOnClickListener(v -> play(drama, number));
                 button.setOnLongClickListener(v -> {
                     Set<String> changed = new HashSet<>(getPreferences(MODE_PRIVATE)
@@ -1130,8 +1231,8 @@ public final class MainActivity extends ViewerUi {
                     return true;
                 });
                 cell.addView(button, new FrameLayout.LayoutParams(-1, -1));
-                if (external || completed) {
-                    ImageView marker = icon(completed ? R.drawable.ic_watched : R.drawable.ic_external, completed ? MINT : MUTED);
+                if (unavailable || completed) {
+                    ImageView marker = icon(completed ? R.drawable.ic_watched : R.drawable.ic_locked, completed ? MINT : MUTED);
                     FrameLayout.LayoutParams markerParams = new FrameLayout.LayoutParams(dp(12), dp(12), Gravity.TOP | Gravity.END);
                     markerParams.setMargins(0, dp(5), dp(5), 0);
                     cell.addView(marker, markerParams);
@@ -1175,29 +1276,38 @@ public final class MainActivity extends ViewerUi {
         return new MediaItem.Builder().setUri(uri).setMimeType(hls ? MimeTypes.APPLICATION_M3U8 : null).build();
     }
 
+    private void play(VibeSource.Drama drama, int number) {
+        play(drama, number, false);
+    }
+
     // Gestures call performClick via onSingleTapConfirmed; accessible controls remain exposed.
     @android.annotation.SuppressLint("ClickableViewAccessibility")
-    private void play(VibeSource.Drama drama, int number) {
+    private void play(VibeSource.Drama drama, int number, boolean canonical) {
         VibeSource.Episode entry = episodesByNumber.get(number);
         if (entry == null) { toast("Серия не найдена"); return; }
-        if (!EpisodeRoutes.nativePlayer(drama, entry)) {
-            Uri target = EpisodeRoutes.target(drama, entry);
-            if (entry.page == null && target != null) toast("На площадке выберите серию " + number);
-            openExternal(target);
+        if (!playable(drama, entry)) {
+            unavailable(drama, number);
             return;
         }
+        Uri ownFile = episodesOnDevice.find(drama, number);
         int request = ++generation;
         releaseVideo();
         playingDrama = drama;
         playingNumber = number;
         episodeIndex = episodeNumbers.indexOf(number);
         section = "player";
-        boolean local = offline.ready(OpenFilms.find(drama, number));
+        OpenFilms.Film licensed = OpenFilms.find(drama, number);
+        boolean local = ownFile != null || offline.ready(licensed);
         LinearLayout header = base("Серия " + number + " из " + episodeNumbers.size(), true);
         if (local) {
             TextView badge = text("Офлайн", 13, MINT, true);
             badge.setPadding(dp(8), 0, dp(10), 0);
             header.addView(badge);
+        }
+        if (ownFile != null) {
+            ImageButton manage = iconButton(R.drawable.ic_device_video, "Управление файлом серии");
+            manage.setOnClickListener(v -> manageFile(drama, number));
+            header.addView(manage, new LinearLayout.LayoutParams(dp(48), dp(48)));
         }
         TextView title = text(drama.title, 14, MUTED, false);
         title.setSingleLine(true);
@@ -1208,14 +1318,14 @@ public final class MainActivity extends ViewerUi {
         message.setPadding(dp(16), dp(8), dp(16), dp(8));
         message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         root.addView(message);
-        Button retry = button("Повторить");
+        Button retry = button(!local && licensed != null ? "Другой источник видео" : "Повторить");
         retry.setVisibility(View.GONE);
-        retry.setOnClickListener(v -> play(drama, number));
+        retry.setOnClickListener(v -> play(drama, number, !canonical && !local && licensed != null));
         root.addView(retry, new LinearLayout.LayoutParams(-1, dp(48)));
-        Button provider = button("Открыть " + sourceName(drama.source));
-        provider.setVisibility(View.GONE);
-        provider.setOnClickListener(v -> openExternal(EpisodeRoutes.series(drama)));
-        root.addView(provider);
+        Button replace = button(ownFile != null ? "Заменить файл" : "Выбрать своё видео");
+        replace.setVisibility(View.GONE);
+        replace.setOnClickListener(v -> chooseEpisodeFile(drama, number));
+        root.addView(replace);
         FrameLayout stage = new FrameLayout(this);
         stage.setBackgroundColor(Color.BLACK);
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -1392,11 +1502,19 @@ public final class MainActivity extends ViewerUi {
         main.post(update);
         io.execute(() -> {
             try {
-                Uri uri = EpisodeRoutes.media(drama, entry, offline);
-                boolean hls = VideoCache.isHls(drama, uri);
-                MediaSource.Factory factory = "file".equals(uri.getScheme())
-                        ? new DefaultMediaSourceFactory(getApplicationContext())
-                        : VideoCache.mediaSourceFactory(this, drama, number, false, hls);
+                Uri uri = ownFile != null ? ownFile : canonical && !local && licensed != null
+                        ? Uri.parse(licensed.canonical) : EpisodeRoutes.media(drama, entry, offline);
+                boolean hls = ownFile == null && VideoCache.isHls(drama, uri);
+                MediaSource.Factory factory;
+                if (ownFile != null) {
+                    // Progressive only: a document can never inject an HLS playlist or a network URL.
+                    factory = new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(
+                            () -> new androidx.media3.datasource.ContentDataSource(getApplicationContext()));
+                } else if ("file".equals(uri.getScheme())) {
+                    factory = new DefaultMediaSourceFactory(getApplicationContext());
+                } else {
+                    factory = VideoCache.mediaSourceFactory(this, drama, number, false, hls);
+                }
                 main.post(() -> {
                     if (request != generation || !section.equals("player")) return;
                     player = new ExoPlayer.Builder(this)
@@ -1416,7 +1534,7 @@ public final class MainActivity extends ViewerUi {
                             }
                             int nextNumber = episodeNumbers.get(episodeIndex + 1);
                             VibeSource.Episode nextEntry = episodesByNumber.get(nextNumber);
-                            if (!EpisodeRoutes.nativePlayer(drama, nextEntry) || offline.ready(OpenFilms.find(drama, nextNumber))) return;
+                            if (!EpisodeRoutes.nativePlayer(drama, nextEntry) || devicePlayback(drama, nextNumber)) return;
                             nextEpisodePreloader.start(() -> {
                                 Uri nextUri = EpisodeRoutes.media(drama, nextEntry, offline);
                                 boolean nextHls = VideoCache.isHls(drama, nextUri);
@@ -1446,11 +1564,12 @@ public final class MainActivity extends ViewerUi {
                             if (request != generation || !section.equals("player")) return;
                             restorePlaybackSpeed();
                             message.setVisibility(View.VISIBLE);
-                            message.setText(PlaybackFailure.message(error.errorCode, local));
+                            message.setText(ownFile == null ? PlaybackFailure.message(error.errorCode, local)
+                                    : "Не удалось прочитать выбранное видео. Проверьте файл или замените его.");
                             toggle.setImageResource(R.drawable.player_play);
                             toggle.setOnClickListener(v -> play(drama, number));
                             retry.setVisibility(View.VISIBLE);
-                            if (EpisodeRoutes.series(drama) != null) provider.setVisibility(View.VISIBLE);
+                            if (!OpenFilms.SOURCE.equals(drama.source)) replace.setVisibility(View.VISIBLE);
                         }
                         private boolean recorded;
                         @Override public void onPlaybackStateChanged(int state) {
@@ -1468,8 +1587,8 @@ public final class MainActivity extends ViewerUi {
                                 boolean last = !next.isEnabled();
                                 recordHistory(drama, last ? number : episodeNumbers.get(episodeIndex + 1), last);
                                 if (foreground && player.getPlayWhenReady() && !last && autoNext.isSelected()
-                                        && EpisodeRoutes.nativePlayer(drama, episodesByNumber.get(episodeNumbers.get(episodeIndex + 1)))
-                                        && (!local || offline.ready(OpenFilms.find(drama, episodeNumbers.get(episodeIndex + 1))))) {
+                                        && playable(drama, episodesByNumber.get(episodeNumbers.get(episodeIndex + 1)))
+                                        && (!local || devicePlayback(drama, episodeNumbers.get(episodeIndex + 1)))) {
                                     main.post(() -> {
                                         if (request == generation && foreground && player.getPlayWhenReady() && autoNext.isSelected()) {
                                             changeEpisode(1);
@@ -1491,7 +1610,7 @@ public final class MainActivity extends ViewerUi {
                     if (request == generation && section.equals("player")) {
                         message.setText("Видео сейчас недоступно.");
                         retry.setVisibility(View.VISIBLE);
-                        if (EpisodeRoutes.series(drama) != null) provider.setVisibility(View.VISIBLE);
+                        if (!OpenFilms.SOURCE.equals(drama.source)) replace.setVisibility(View.VISIBLE);
                     }
                 });
             }

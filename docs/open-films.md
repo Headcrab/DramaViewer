@@ -1,6 +1,6 @@
 # Open films · Материалы и лицензии
 
-DramaViewer links to these Creative Commons releases. **The APK does not contain the films.** An explicit download stores an unmodified copy of the linked file in the app's private directory. Original credits are retained. All poster illustrations in this collection are original vector artwork for DramaViewer, not extracted frames or official artwork.
+DramaViewer plays these Creative Commons releases inside the app. **The APK does not contain the films.** An explicit download stores an unmodified copy of the linked file in the app's private directory. Original credits are retained. All poster illustrations in this collection are original vector artwork for DramaViewer, not extracted frames or official artwork.
 
 | Film | Credit and source | License | File size |
 | --- | --- | --- | ---: |
@@ -11,11 +11,11 @@ DramaViewer links to these Creative Commons releases. **The APK does not contain
 | [Tears of Steel](https://archive.org/details/Tears-of-Steel) | Blender Foundation / [Mango](https://mango.blender.org/about/) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | 76,119,705 bytes |
 | [Big Buck Bunny](https://archive.org/details/BigBuckBunny_328) | Blender Foundation / [Peach](https://peach.blender.org/about/) | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) for this archived copy | 43,315,070 bytes |
 
-For each film, the **Источник** control opens its archive entry. The title page lists the creator and links to the license. No endorsement by the creators or streaming providers is implied.
+The **Об авторе** control shows the film title, creator, archive identifier and license in an in-app dialog. The source pages and license texts are linked in the table above. No endorsement by the creators or streaming providers is implied.
 
 ## Integrity and additions
 
-[OpenFilms.java](../app/src/main/java/kz/shortdrama/viewer/OpenFilms.java) pins the actual HTTPS file URLs, byte counts, SHA-256 digests and stable job IDs. The archive may use HTTPS subdomain redirects. Downloaded files are not published for playback until length and SHA-256 match.
+[OpenFilms.java](../app/src/main/java/kz/shortdrama/viewer/OpenFilms.java) pins the actual HTTPS file URLs, byte counts, SHA-256 digests and stable job IDs. The primary address is the Internet Archive serving node published in its item metadata. The fallback is the canonical `/download/` address for the same archive item and filename. The downloader restricts redirects to HTTPS within archive.org, checks exact range boundaries and restarts if a range is ignored. It does not switch hosts in response to authorization failures or rate limits. Downloaded files are not published for playback until length and SHA-256 match.
 
 For any addition, verify both the source and permission to download. Preserve attribution, original credits and the exact license for the corresponding file. Download the complete file, verify it against publisher metadata, compute a fresh SHA-256 and assign a never-reused job ID. Do not derive a download from a provider's free/paid marker, a player URL, a local cache fragment or a temporary token.
 

@@ -50,10 +50,10 @@ public class LiveSourcesTest {
         System.out.println("vibeshort: titles=" + rows.size() + ", sample episodes=" + episodes.size());
     }
 
-    @Test public void dramaWaveMetadataAndOfficialLanding() throws Exception {
+    @Test public void dramaWaveMetadataDoesNotPromisePlayback() throws Exception {
         List<VibeSource.Drama> rows = NartoSource.catalog("dramawave", "");
         assertFalse(rows.isEmpty());
-        assertEquals("m.mydramawave.com", EpisodeRoutes.series(rows.get(0)).getHost());
+        assertFalse(EpisodeRoutes.nativePlayer(rows.get(0), new VibeSource.Episode(1, true)));
         List<VibeSource.Episode> episodes = NartoSource.episodes(rows.get(0));
         assertFalse(episodes.isEmpty());
         System.out.println("dramawave: titles=" + rows.size() + ", sample episodes=" + episodes.size());

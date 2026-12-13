@@ -23,7 +23,7 @@ public class CatalogParsingTest {
     @Test public void curatedReelShortDoesNotRequireScraping() throws Exception {
         int count = 0;
         for (VibeSource.Drama drama : ReelSource.loadCatalog()) {
-            assertEquals("www.reelshort.com", EpisodeRoutes.series(drama).getHost());
+            assertEquals("www.reelshort.com", Uri.parse(drama.slug).getHost());
             List<VibeSource.Episode> episodes = ReelSource.episodes(drama);
             count += episodes.size();
             for (VibeSource.Episode entry : episodes) assertFalse(EpisodeRoutes.nativePlayer(drama, entry));
@@ -95,7 +95,7 @@ public class CatalogParsingTest {
         assertNull(episodes.get(1).page);
         assertNull(episodes.get(69).page);
         VibeSource.Drama drama = new VibeSource.Drama("test", series.toString(), "Тест", "", "", "ru", "ivi");
-        assertEquals(series, EpisodeRoutes.target(drama, episodes.get(69)));
+        assertFalse(EpisodeRoutes.nativePlayer(drama, episodes.get(69)));
         assertFalse(EpisodeRoutes.nativePlayer(drama, new VibeSource.Episode(1, true)));
     }
 
@@ -132,13 +132,29 @@ public class CatalogParsingTest {
         assertEquals("елка", OfficialCatalog.normalize("  Ёлка  "));
     }
 
+    @Test public void publicFlagsCannotTurnMissingOrProtectedAddressesIntoPlayButtons() throws Exception {
+        String model = "[{\"number\":1,\"is_free\":true,\"play_url\":\"%s\"}]";
+        for (String bad : new String[]{"", "http://www.vibeshort.live/movie.mp4",
+                "https://vibeshort.live.example.org/movie.mp4", "https://user@www.vibeshort.live/movie.mp4",
+                "https://www.vibeshort.live:8443/movie.mp4", "https://shorttv.live/hls-encrypted-full/a.m3u8",
+                "https://www.vibeshort.live/page", "content://user/video.mp4"}) {
+            JSONArray rows = new JSONArray(String.format(java.util.Locale.ROOT, model, bad));
+            assertFalse(VibeSource.parseEpisodes(rows).get(0).isFree);
+            assertThrows(IOException.class, () -> VibeSource.freeStream(rows, 1));
+        }
+        VibeSource.Drama drama = new VibeSource.Drama("7", "test", "Сериал", "", "");
+        assertFalse(VideoCache.isHls(drama, Uri.parse("https://media.vibeshort.live/free.mp4")));
+        assertTrue(VideoCache.isHls(drama, Uri.parse("https://media.vibeshort.live/free.m3u8")));
+        assertTrue(VibeSource.compatible("https://media.vibeshort.live/free.m3u8"));
+    }
+
     @Test public void accessMustBeExplicitEvenForConflictingDuplicateRows() throws Exception {
-        JSONArray data = new JSONArray("[{\"number\":2,\"is_free\":true,\"play_url\":\"https://t.example/free.mp4\"},"
-                + "{\"number\":1,\"is_free\":true,\"play_url\":\"https://t.example/conflict.mp4\"},"
+        JSONArray data = new JSONArray("[{\"number\":2,\"is_free\":true,\"play_url\":\"https://media.vibeshort.live/free.mp4\"},"
+                + "{\"number\":1,\"is_free\":true,\"play_url\":\"https://media.vibeshort.live/conflict.mp4\"},"
                 + "{\"number\":1,\"is_free\":false},{\"number\":3},{\"number\":100000}]");
         assertEquals(3, VibeSource.parseEpisodes(data).size());
         assertThrows(IOException.class, () -> VibeSource.freeStream(data, 1));
         assertThrows(IOException.class, () -> VibeSource.freeStream(data, 3));
-        assertEquals("https://t.example/free.mp4", VibeSource.freeStream(data, 2));
+        assertEquals("https://media.vibeshort.live/free.mp4", VibeSource.freeStream(data, 2));
     }
 }

@@ -26,6 +26,8 @@ final class FilmTransfer {
         InvalidMedia(String message) { super(message); }
     }
 
+    private static final class RateLimited extends IOException { }
+
     private FilmTransfer() { }
 
     static boolean allowed(URL url) {
@@ -41,8 +43,27 @@ final class FilmTransfer {
     }
 
     static void fetch(OpenFilms.Film film, File part) throws IOException {
-        fetch(new URL(film.url), film.bytes, film.sha256, part,
+        fetchMirrored(new URL(film.url), new URL(film.canonical), film.bytes, film.sha256, part,
                 url -> (HttpURLConnection) url.openConnection());
+    }
+
+    static void fetchMirrored(URL node, URL original, long bytes, String hash, File part, Client client)
+            throws IOException {
+        if (!allowed(node) || !allowed(original) || !"archive.org".equals(original.getHost())
+                || !original.getPath().startsWith("/download/")
+                || !node.getPath().equals("/0/items/" + original.getPath().substring("/download/".length()))) {
+            throw new InvalidMedia("Адреса относятся к разным файлам");
+        }
+        try {
+            fetch(node, bytes, hash, part, client);
+        } catch (InvalidMedia | RateLimited invalid) {
+            throw invalid;
+        } catch (IOException unavailable) {
+            checkInterrupted();
+            // Only accept the exact next range of this same pinned item. HTTP 200 restarts from
+            // byte zero. Both routes must verify the complete file against the same SHA-256.
+            fetch(original, bytes, hash, part, client);
+        }
     }
 
     // Only use free space that already exists; a video must not evict another app's cache.
@@ -89,7 +110,9 @@ final class FilmTransfer {
                 } else if (code == 416) {
                     discard(part);
                     throw new IOException("Загрузка начнётся заново");
-                } else if (code == 408 || code == 429 || code >= 500) {
+                } else if (code == 429) {
+                    throw new RateLimited();
+                } else if (code == 404 || code == 410 || code == 408 || code >= 500) {
                     throw new IOException("Источник временно недоступен");
                 } else {
                     throw new InvalidMedia("Источник не отдал видео (HTTP " + code + ")");

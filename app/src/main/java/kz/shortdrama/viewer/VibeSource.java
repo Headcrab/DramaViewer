@@ -126,9 +126,25 @@ public final class VibeSource {
         EpisodeIndex result = new EpisodeIndex();
         for (int i = 0; i < data.length(); i++) {
             JSONObject item = data.optJSONObject(i);
-            if (item != null) result.add(item.optInt("number"), Boolean.TRUE.equals(item.opt("is_free")), null);
+            if (item != null) result.add(item.optInt("number"), Boolean.TRUE.equals(item.opt("is_free"))
+                    && compatible(item.optString("play_url", "")), null);
         }
         return result.build();
+    }
+
+    // A free label alone is not a playback address. Accept only unprotected standard
+    // media on first-party HTTPS hosts; no partner endpoints, custom encryption or player emulation.
+    static boolean compatible(String url) {
+        try {
+            URI uri = URI.create(url);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(java.util.Locale.ROOT);
+            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(java.util.Locale.ROOT);
+            return "https".equals(uri.getScheme()) && uri.getUserInfo() == null
+                    && (uri.getPort() == -1 || uri.getPort() == 443)
+                    && (host.equals("vibeshort.live") || host.endsWith(".vibeshort.live")
+                        || host.equals("shorttv.live") || host.endsWith(".shorttv.live"))
+                    && !path.contains("encrypted") && (path.endsWith(".mp4") || path.endsWith(".m3u8"));
+        } catch (IllegalArgumentException invalid) { return false; }
     }
 
     public static String stream(Drama drama, int number) throws IOException {
@@ -144,16 +160,8 @@ public final class VibeSource {
             JSONObject item = data.optJSONObject(i);
             if (item == null || item.optInt("number", 0) != number) continue;
             String url = item.optString("play_url", "");
-            try {
-                URI uri = URI.create(url);
-                if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
-                        || uri.getUserInfo() != null) {
-                    throw new IllegalArgumentException();
-                }
-                return url;
-            } catch (IllegalArgumentException error) {
-                throw new IOException("Источник не предоставил адрес видео", error);
-            }
+            if (compatible(url)) return url;
+            throw new IOException("Источник не предоставил совместимое видео");
         }
         throw new IOException("Серия не найдена");
     }

@@ -49,6 +49,17 @@ public class ViewerNavigationTest {
         if (controller != null) controller.pause().stop().destroy();
     }
 
+    @Test public void searchOnlyTakesFocusAfterUserInteraction() throws Exception {
+        View input = activity.findViewById(R.id.catalog_search);
+        assertFalse(input.hasFocus());
+        assertTrue(input.requestFocus());
+        assertTrue(input.hasFocus());
+        tap("Загрузки");
+        tap("Каталог");
+        await("Каминандес");
+        assertFalse(activity.findViewById(R.id.catalog_search).hasFocus());
+    }
+
     @Test public void catalogDetailBookmarkDownloadsAndBack() throws Exception {
         assertNotNull(activity.findViewById(R.id.catalog_search));
         screenshot("catalog");

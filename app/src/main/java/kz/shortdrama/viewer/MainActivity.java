@@ -147,6 +147,9 @@ public final class MainActivity extends ViewerUi {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
+        // A touch-mode EditText must not summon the keyboard on an ordinary catalog launch.
+        root.setFocusableInTouchMode(true);
+        root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (playerFullscreen) {
                 view.setPadding(0, 0, 0, 0);
@@ -241,6 +244,7 @@ public final class MainActivity extends ViewerUi {
         section = "catalog";
         selected = null;
         LinearLayout toolbar = base("DramaViewer", false);
+        root.requestFocus();
         ImageButton mode = iconButton(compact ? R.drawable.ic_catalog : R.drawable.ic_list, compact ? "Постеры" : "Списком");
         mode.setOnClickListener(v -> {
             compact = !compact;
@@ -1202,6 +1206,7 @@ public final class MainActivity extends ViewerUi {
         root.addView(title);
         TextView message = text("Получаем видео…", 14, MUTED, false);
         message.setPadding(dp(16), dp(8), dp(16), dp(8));
+        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         root.addView(message);
         Button retry = button("Повторить");
         retry.setVisibility(View.GONE);
@@ -1427,7 +1432,8 @@ public final class MainActivity extends ViewerUi {
                                     || !events.containsAny(Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED,
                                     Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED)) return;
                             int state = current.getPlaybackState();
-                            boolean playing = current.getPlayWhenReady() && state != Player.STATE_ENDED;
+                            boolean playing = current.getPlayerError() == null && current.getPlayWhenReady()
+                                    && state != Player.STATE_IDLE && state != Player.STATE_ENDED;
                             toggle.setImageResource(playing ? R.drawable.player_pause : R.drawable.player_play);
                             toggle.setContentDescription(playing ? "Пауза" : "Воспроизвести");
                             toggle.setTooltipText(toggle.getContentDescription());
@@ -1440,7 +1446,9 @@ public final class MainActivity extends ViewerUi {
                             if (request != generation || !section.equals("player")) return;
                             restorePlaybackSpeed();
                             message.setVisibility(View.VISIBLE);
-                            message.setText(local ? "Файл не удалось открыть. Скачайте его заново." : "Не удалось воспроизвести видео.");
+                            message.setText(PlaybackFailure.message(error.errorCode, local));
+                            toggle.setImageResource(R.drawable.player_play);
+                            toggle.setOnClickListener(v -> play(drama, number));
                             retry.setVisibility(View.VISIBLE);
                             if (EpisodeRoutes.series(drama) != null) provider.setVisibility(View.VISIBLE);
                         }

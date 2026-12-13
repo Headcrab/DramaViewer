@@ -3,3 +3,11 @@
 **/build/
 local.properties
 *.iml
+*.jks
+*.keystore
+keystore.properties
+*.apk
+*.aab
+*.apks
+*.idsig
+.DS_Store

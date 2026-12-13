@@ -1,48 +1,112 @@
 package kz.shortdrama.viewer;
 
+import android.net.Uri;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+
 import java.io.IOException;
-import java.util.HashMap;
+import java.io.InterruptedIOException;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/** Parse public cards, not embedded player data. Paging is bounded and tolerates a later page failing. */
 final class LocalizedCatalog {
-    private static final String SHORT_MAX = "https://www.shorttv.live";
-    private static final int MAX_SHORT_MAX_PAGES = 5;
-    private static final Pattern ANCHOR = Pattern.compile(
-            "<a\\b[^>]*\\bhref=\"([^\"]+)\"[^>]*>(.*?)</a\\s*>", Pattern.DOTALL);
-    private static final Pattern SHORT_MAX_TITLE = Pattern.compile("/ru/drama/[^/?#]+-(\\d+)");
-    private static final Pattern SHORT_MAX_COVER = Pattern.compile("/ru/episode/[^/?#]+-(\\d+)-1");
-    private static final Pattern IMAGE = Pattern.compile("<img\\b[^>]*\\ssrc=\"([^\"]+)\"");
-
+    private static final Pattern TRAILING_ID = Pattern.compile("-([0-9]+)$");
     private LocalizedCatalog() { }
 
-    static void loadShortMax(Map<String, VibeSource.Drama> items) throws IOException {
-        for (int page = 1; page <= MAX_SHORT_MAX_PAGES; page++) {
-            String path = page == 1 ? "/ru/dramas" : "/ru/dramas/" + page;
-            String html = OfficialCatalog.get(SHORT_MAX + path);
-            parseShortMaxPage(html, items);
-            if (!html.contains("href=\"/ru/dramas/" + (page + 1) + "\"")) break;
+    static void load(String source, Map<String, VibeSource.Drama> items) throws IOException {
+        String root;
+        switch (source) {
+            case "stories": root = "https://stories.show/app/serials/collections/teper-besplatno"; break;
+            case "ivi": root = "https://www.ivi.tv/shorts"; break;
+            case "moboreels": root = "https://www.moboreels.com/ru/dramas"; break;
+            case "shortmax": root = "https://shorttv.live/ru/dramas"; break;
+            default: throw new IOException("Неизвестный источник");
+        }
+        String base = root + ("moboreels".equals(source) ? "/page/" : "/");
+        String address = root;
+        for (int page = 1; page <= 5; page++) {
+            int oldSize = items.size();
+            Document document;
+            try { document = Jsoup.parse(OfficialCatalog.get(address), address); }
+            catch (InterruptedIOException interrupted) { throw interrupted; }
+            catch (IOException unavailable) { if (items.isEmpty()) throw unavailable; break; }
+            parse(source, document, items);
+            if (oldSize == items.size() || !("shortmax".equals(source) || "moboreels".equals(source))) break;
+            String next = base + (page + 1);
+            boolean linked = false;
+            for (Element a : document.select("a[href]")) {
+                if (next.equals(a.absUrl("href"))) { linked = true; break; }
+            }
+            if (!linked) break;
+            address = next;
         }
     }
 
-    static void parseShortMaxPage(String html, Map<String, VibeSource.Drama> items) {
-        Map<String, String> covers = new HashMap<>();
-        Matcher links = ANCHOR.matcher(html);
-        while (links.find()) {
-            Matcher episode = SHORT_MAX_COVER.matcher(links.group(1));
-            if (episode.matches()) {
-                Matcher image = IMAGE.matcher(links.group(2));
-                if (image.find()) covers.put(episode.group(1), OfficialCatalog.text(image.group(1)));
+    static void parse(String source, Document document, Map<String, VibeSource.Drama> items) {
+        if ("ivi".equals(source)) {
+            for (Element script : document.select("script[type=application/ld+json]")) {
+                try {
+                    JSONObject data = new JSONObject(script.data());
+                    if (!"ItemList".equals(data.optString("@type"))) continue;
+                    JSONArray entries = data.optJSONArray("itemListElement");
+                    if (entries == null) continue;
+                    for (int i = 0; i < entries.length(); i++) {
+                        JSONObject entry = entries.optJSONObject(i);
+                        JSONObject item = entry == null ? null : entry.optJSONObject("item");
+                        if (item != null) add(source, item.optString("url"), item.optString("name"),
+                                item.optString("image"), item.optString("description"), items);
+                    }
+                } catch (JSONException ignored) { /* Fall back to accessible cards below. */ }
             }
+            for (Element card : document.select("a[href^=/watch/]")) {
+                add(source, card.absUrl("href"), card.select(".nbl-slimPosterBlock__titleText").text(),
+                        cover(card), "", items);
+            }
+            return;
         }
-        links.reset();
-        while (links.find()) {
-            Matcher drama = SHORT_MAX_TITLE.matcher(links.group(1));
-            if (!drama.matches()) continue;
-            String id = drama.group(1);
-            OfficialCatalog.add(items, "shortmax", id, SHORT_MAX + drama.group(),
-                    OfficialCatalog.text(links.group(2)), covers.getOrDefault(id, ""), "");
+
+        String selector;
+        String link;
+        switch (source) {
+            case "shortmax": selector = ".drama-card"; link = "a[href^=/ru/drama/]"; break;
+            case "moboreels": selector = ".genre-list-item"; link = "a[href^=/drama/]"; break;
+            case "stories": selector = "article"; link = "a[href^=/app/projects/]"; break;
+            default: return;
         }
+        for (Element card : document.select(selector)) {
+            Element anchor = card.selectFirst(link);
+            if (anchor == null) continue;
+            String title = "moboreels".equals(source) ? card.select("h3").text() : anchor.text();
+            if (title.isEmpty()) title = card.select("img").attr("alt");
+            String description = "stories".equals(source) ? card.select("p").text() : "";
+            add(source, anchor.absUrl("href"), title, cover(card), description, items);
+        }
+    }
+
+    private static String cover(Element card) {
+        Element img = card.selectFirst("img");
+        if (img == null) return "";
+        String url = img.absUrl("src");
+        return url.startsWith("https://") ? url : img.absUrl("data-src");
+    }
+
+    private static void add(String source, String url, String title, String cover, String description,
+                            Map<String, VibeSource.Drama> items) {
+        Uri series = OfficialCatalog.watchUri(source, url);
+        if (series == null || series.getLastPathSegment() == null) return;
+        String id = series.getLastPathSegment();
+        if ("shortmax".equals(source) || "moboreels".equals(source)) {
+            Matcher matcher = TRAILING_ID.matcher(id);
+            if (!matcher.find()) return;
+            id = matcher.group(1);
+        }
+        OfficialCatalog.add(items, source, id, series.toString(), title, cover, description);
     }
 }

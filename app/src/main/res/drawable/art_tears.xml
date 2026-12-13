@@ -1,0 +1,37 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="140dp" android:height="196dp" android:viewportWidth="200" android:viewportHeight="280">
+    <path android:pathData="M0 0 H200 V280 H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="0" android:endX="30" android:endY="218"
+                android:startColor="#180F36" android:endColor="#FF775F"/>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#9DD8F4FF" android:pathData="M2 5 A1 1 0 1 1 4 5 A1 1 0 1 1 2 5 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M49.5 36 A0.5 0.5 0 1 1 50.5 36 A0.5 0.5 0 1 1 49.5 36 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M96.5 67 A0.5 0.5 0 1 1 97.5 67 A0.5 0.5 0 1 1 96.5 67 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M143 98 A1 1 0 1 1 145 98 A1 1 0 1 1 143 98 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M190.5 12 A0.5 0.5 0 1 1 191.5 12 A0.5 0.5 0 1 1 190.5 12 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M43.5 43 A0.5 0.5 0 1 1 44.5 43 A0.5 0.5 0 1 1 43.5 43 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M90 74 A1 1 0 1 1 92 74 A1 1 0 1 1 90 74 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M137.5 105 A0.5 0.5 0 1 1 138.5 105 A0.5 0.5 0 1 1 137.5 105 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M184.5 19 A0.5 0.5 0 1 1 185.5 19 A0.5 0.5 0 1 1 184.5 19 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M37 50 A1 1 0 1 1 39 50 A1 1 0 1 1 37 50 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M84.5 81 A0.5 0.5 0 1 1 85.5 81 A0.5 0.5 0 1 1 84.5 81 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M131.5 112 A0.5 0.5 0 1 1 132.5 112 A0.5 0.5 0 1 1 131.5 112 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M178 26 A1 1 0 1 1 180 26 A1 1 0 1 1 178 26 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M31.5 57 A0.5 0.5 0 1 1 32.5 57 A0.5 0.5 0 1 1 31.5 57 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M78.5 88 A0.5 0.5 0 1 1 79.5 88 A0.5 0.5 0 1 1 78.5 88 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M125 119 A1 1 0 1 1 127 119 A1 1 0 1 1 125 119 Z" />
+    <path android:fillColor="#9DD8F4FF" android:pathData="M172.5 33 A0.5 0.5 0 1 1 173.5 33 A0.5 0.5 0 1 1 172.5 33 Z" />
+    <path android:fillColor="#19FF577E" android:pathData="M26 100 A69 69 0 1 1 164 100 A69 69 0 1 1 26 100 Z" />
+    <path android:fillColor="#4DFF577E" android:pathData="M36 100 A59 59 0 1 1 154 100 A59 59 0 1 1 36 100 Z" />
+    <path android:fillColor="#FE8D6C" android:pathData="M45 100 A50 50 0 1 1 145 100 A50 50 0 1 1 45 100 Z" />
+    <path android:fillColor="#392053" android:pathData="M40 92 A47 47 0 1 1 134 92 A47 47 0 1 1 40 92 Z" />
+    <path android:fillColor="#7C3557" android:pathData="M0 90 H14 V105 H22 V121 H31 V94 H38 V135 H60 V113 H71 V132 H100 V125 H129 V121 H147 V96 H155 V83 H166 V112 H177 V132 H200 V280 H0Z" />
+    <path android:fillColor="#4D2855" android:pathData="M0 132 H24 V149 H46 V118 L53 105 L59 118 V148 H66 V135 H82 V157 H96 V136 H124 V147 H151 V116 H166 V151 H190 V97 H200 V280 H0Z" />
+    <path android:fillColor="#281A40" android:pathData="M0 166 H200 V280 H0Z" />
+    <path android:fillColor="#BA5071" android:pathData="M0 179 H200 V182 H0Z M54 189 H175 L153 192 H24Z M35 202 H130 L114 206 H42Z M57 217 H119 L81 223Z M53 238 H105 L55 242Z M94 261 H154 L108 265Z" />
+    <path android:fillColor="#14132E" android:pathData="M0 122 L15 109 L29 122 V145 L40 135 L55 149 V204 L16 232 L0 242Z M200 131 L185 119 L170 128 V153 L160 141 L144 156 V202 L200 253Z" />
+    <path android:fillColor="#14132E" android:pathData="M28 165 H177 V182 H168 Q160 166 139 182 H130 Q105 156 80 182 H74 Q60 166 43 182 H28 Z" />
+    <path android:fillColor="#F69979" android:pathData="M10 129 H16 V141 H10Z M10 150 H16 V161 H10Z M34 151 H40 V161 H34Z M184 143 H189 V155 H184Z M181 168 H186 V181 H181Z M154 158 H159 V166 H154Z" />
+</vector>

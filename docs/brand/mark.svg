@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512" role="img" aria-label="DramaViewer">
+  <defs><linearGradient id="sunset" gradientUnits="userSpaceOnUse" x1="35" y1="25" x2="70" y2="82">
+      <stop stop-color="#FFD096"/><stop offset=".43" stop-color="#FF896D"/><stop offset="1" stop-color="#FF466E"/>
+    </linearGradient></defs>
+  <rect width="108" height="108" rx="26" fill="#12121B"/>
+  <g transform="translate(-8.1 -8.1) scale(1.15)"><path fill="url(#sunset)" fill-rule="evenodd" d="M29 38 L36.4 26 H47 L39.6 38 Z M44 38 L51.4 26 C56 26 60.3 26.5 64 28 L57.6 38 Z M62 38 L67.4 29.4 C76.4 34 82 42.4 82 54 C82 71 69.4 82 52 82 H36 Q29 82 29 75 V42 H59.5 Z M48 47.4 Q44 45.2 44 49.8 V69.4 Q44 74 48 71.8 L65 62 Q69 59.6 65 57.2 Z"/></g>
+</svg>

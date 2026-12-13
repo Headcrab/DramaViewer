@@ -1,7 +1,5 @@
 package kz.shortdrama.viewer;
 
-import android.net.Uri;
-import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -19,7 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -70,8 +67,14 @@ public final class VibeSource {
     public static final class Episode {
         public final int number;
         public final boolean isFree;
+        public final String page;
 
         public Episode(int number, boolean isFree) {
+            this(number, isFree, null);
+        }
+
+        Episode(int number, boolean isFree, String page) {
+            this.page = page;
             this.number = number;
             this.isFree = isFree;
         }
@@ -116,31 +119,30 @@ public final class VibeSource {
     }
 
     public static List<Episode> episodes(Drama drama) throws IOException {
-        JSONArray data = loadEpisodes(drama);
-        List<Episode> result = new ArrayList<>();
+        return parseEpisodes(loadEpisodes(drama));
+    }
+
+    static List<Episode> parseEpisodes(JSONArray data) {
+        EpisodeIndex result = new EpisodeIndex();
         for (int i = 0; i < data.length(); i++) {
             JSONObject item = data.optJSONObject(i);
-            if (item == null) continue;
-            int number = item.optInt("number", 0);
-            if (number > 0) result.add(new Episode(number, Boolean.TRUE.equals(item.opt("is_free"))));
+            if (item != null) result.add(item.optInt("number"), Boolean.TRUE.equals(item.opt("is_free")), null);
         }
-        return result;
+        return result.build();
     }
 
     public static String stream(Drama drama, int number) throws IOException {
-        return stream(drama, number, false);
+        if (number < 1 || number > EpisodeIndex.MAX) throw new IOException("Некорректный номер серии");
+        return freeStream(loadEpisodes(drama), number);
     }
 
-    static String stream(Drama drama, int number, boolean russianConfirmed) throws IOException {
-        if (number < 1) throw new IOException("Некорректный номер серии");
-        JSONArray data = loadEpisodes(drama);
+    static String freeStream(JSONArray data, int number) throws IOException {
+        boolean free = false;
+        for (Episode entry : parseEpisodes(data)) if (entry.number == number) free = entry.isFree;
+        if (!free) throw new IOException("Доступ к этой серии определяет VibeShort");
         for (int i = 0; i < data.length(); i++) {
             JSONObject item = data.optJSONObject(i);
             if (item == null || item.optInt("number", 0) != number) continue;
-            if (!Boolean.TRUE.equals(item.opt("is_free"))) {
-                try { return nartoStream(drama, number, false, russianConfirmed); }
-                catch (IOException unavailable) { return alternativeStream(drama.id, number); }
-            }
             String url = item.optString("play_url", "");
             try {
                 URI uri = URI.create(url);
@@ -154,141 +156,6 @@ public final class VibeSource {
             }
         }
         throw new IOException("Серия не найдена");
-    }
-
-    static String nartoStream(Drama drama, int number) throws IOException {
-        return nartoStream(drama, number, false);
-    }
-
-    static String nartoStream(Drama drama, int number, boolean skipDirect) throws IOException {
-        return nartoStream(drama, number, skipDirect, false);
-    }
-
-    static String nartoStream(Drama drama, int number, boolean skipDirect, boolean russianConfirmed) throws IOException {
-        if (drama == null || drama.id == null || !drama.id.matches("[0-9]+") || number < 1 || number > 1000
-                || drama.title == null || drama.title.isEmpty()) throw new IOException("Некорректный сериал или серия");
-        try {
-            String code = drama.code;
-            if (code.isEmpty()) {
-                JSONObject original = new JSONObject(get("/api/search?q=" + encode(drama.title) + "&page=1&lang=ru"));
-                JSONArray originalItems = original.optJSONArray("list");
-                for (int i = 0; originalItems != null && i < originalItems.length(); i++) {
-                    JSONObject item = originalItems.optJSONObject(i);
-                    if (item != null && drama.id.equals(item.optString("id"))) {
-                        code = item.optString("code", "");
-                        break;
-                    }
-                }
-                if (!code.matches("[0-9]+")) {
-                    for (Drama item : catalog(1)) {
-                        if (drama.id.equals(item.id)) { code = item.code; break; }
-                    }
-                }
-            }
-            if (!code.matches("[0-9]+")) throw new IOException("Идентификатор сериала недоступен");
-            String title = drama.title.toLowerCase(Locale.ROOT);
-            if (!skipDirect && (russianConfirmed || title.contains("дубляж") || title.contains("озвучка"))) {
-                try { return nartoDirectStream(code, number); }
-                catch (IOException unavailable) { /* Try an indexed copy. */ }
-            }
-            JSONObject response = new JSONObject(getUrl("https://edge.narto-drama.com/search?q=" + encode(drama.title)
-                    + "&limit=50&lang=ru-RU"));
-            JSONArray items = response.optJSONArray("items");
-            if (!response.optBoolean("ok") || items == null) throw new IOException("Резервный поиск недоступен");
-            String path = null;
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.optJSONObject(i);
-                if (item == null || !"local".equals(item.optString("source_type"))
-                        || !"ru-RU".equals(item.optString("language_code"))
-                        || !drama.title.equalsIgnoreCase(item.optString("title"))) continue;
-                URI uri = URI.create(item.optString("url"));
-                if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getPath() == null
-                        || !uri.getPath().matches("/detail/watch/[a-zA-Z0-9-]+")) continue;
-                if (path != null) throw new IOException("Неоднозначное совпадение сериала");
-                path = uri.getPath();
-            }
-            if (path == null) throw new IOException("Русская версия серии не найдена");
-            String page = getUrl("https://edge.narto-drama.com" + path + "/" + number + "?lang=ru-RU");
-            if (!page.contains("const movieSourceAppName = \"shortmax\";")
-                    || !page.contains("\"episodeNumber\":" + number + ",")) throw new IOException("Источник вернул другую серию");
-            Matcher match = Pattern.compile("const refreshSourceContextToken = (\"(?:\\\\.|[^\"\\\\])*\")\\s*;").matcher(page);
-            if (!match.find()) throw new IOException("Обновление видео недоступно");
-            String token = new JSONTokener(match.group(1)).nextValue().toString();
-            String[] parts = token.split("\\.");
-            if (parts.length != 2) throw new IOException("Некорректные данные сериала");
-            JSONObject metadata = new JSONObject(new String(Base64.decode(parts[0], Base64.URL_SAFE | Base64.NO_WRAP), StandardCharsets.UTF_8));
-            if (!code.equals(metadata.optString("source_book_id")) || !"shortmax".equals(metadata.optString("source_app_name"))
-                    || !"ru-RU".equals(metadata.optString("language"))) throw new IOException("Источник вернул другой сериал");
-            JSONObject fresh = new JSONObject(getUrl("https://nartodrama.com/e/rs" + path + "/" + number
-                    + "/refresh-source?lang=ru-RU&force=1&rs_ctx=" + encode(token)));
-            if (!fresh.optBoolean("ok") || fresh.optInt("episode_number") != number) throw new IOException("Видео недоступно");
-            String url = fresh.optString("play_url", "");
-            URI stream = URI.create(url);
-            if (!"https".equalsIgnoreCase(stream.getScheme()) || stream.getUserInfo() != null
-                    || !"shortmax-stream.narto-drama.com".equalsIgnoreCase(stream.getHost())
-                    || (stream.getPort() != -1 && stream.getPort() != 443)) throw new IOException("Неизвестный адрес видео");
-            return url;
-        } catch (JSONException | IllegalArgumentException error) {
-            throw new IOException("Не удалось прочитать ответ источника серий", error);
-        }
-    }
-
-    private static String nartoDirectStream(String code, int number) throws IOException {
-        String path = "/detail/dummy/shortmax/" + code + "/" + number;
-        String page = getUrl("https://edge.narto-drama.com" + path + "?target_lang=ru-RU&lang=ru-RU");
-        try {
-            if (!page.contains("const movieSourceAppName = \"shortmax\";")
-                    || !page.contains("const initialEpisodeNumber = " + number + ";")) throw new IOException("Источник вернул другую серию");
-            Matcher watchMatch = Pattern.compile("const initialWatchUrl = (\"(?:\\\\.|[^\"\\\\])*\")\\s*;").matcher(page);
-            Matcher sourceMatch = Pattern.compile("const initialSourceUrl = (\"(?:\\\\.|[^\"\\\\])*\")\\s*;").matcher(page);
-            if (!watchMatch.find() || !sourceMatch.find()) throw new IOException("Видео недоступно");
-            String watch = new JSONTokener(watchMatch.group(1)).nextValue().toString();
-            URI watchUri = URI.create(watch);
-            if (!"https".equalsIgnoreCase(watchUri.getScheme()) || watchUri.getUserInfo() != null
-                    || !"edge.narto-drama.com".equalsIgnoreCase(watchUri.getHost()) || !path.equals(watchUri.getPath())
-                    || (watchUri.getPort() != -1 && watchUri.getPort() != 443)) throw new IOException("Источник вернул другой сериал");
-            String url = new JSONTokener(sourceMatch.group(1)).nextValue().toString();
-            URI stream = URI.create(url);
-            if (!"https".equalsIgnoreCase(stream.getScheme()) || stream.getUserInfo() != null
-                    || !"shortmax-stream.narto-drama.com".equalsIgnoreCase(stream.getHost())
-                    || (stream.getPort() != -1 && stream.getPort() != 443)) throw new IOException("Неизвестный адрес видео");
-            return url;
-        } catch (JSONException | IllegalArgumentException error) {
-            throw new IOException("Не удалось прочитать ответ источника серий", error);
-        }
-    }
-
-    static String alternativeStream(String id, int number) throws IOException {
-        return alternativeStream("vibeshort", id, number);
-    }
-
-    static String alternativeStream(String platform, String id, int number) throws IOException {
-        if (!"vibeshort".equals(platform) && !"shortmax".equals(platform)) {
-            throw new IOException("Неизвестный источник");
-        }
-        try {
-            JSONObject response = new JSONObject(getUrl(
-                    "https://vibeshort.org/api/" + platform + "/watch/" + id + "/" + number + "?lang=ru"));
-            if (response.optInt("code") != 200) throw new IOException("Источник не предоставил эту серию");
-            JSONObject data = response.optJSONObject("data");
-            Uri wrapper = Uri.parse(data == null ? "" : data.optString("url", ""));
-            if (!"https".equalsIgnoreCase(wrapper.getScheme())
-                    || !"shortmax.dramakuy.id".equalsIgnoreCase(wrapper.getHost())
-                    || !"/api/proxy/stream.m3u8".equals(wrapper.getPath())
-                    || wrapper.getUserInfo() != null) {
-                throw new IOException("Источник вернул неподдерживаемый адрес видео");
-            }
-            String url = wrapper.getQueryParameter("url");
-            URI stream = URI.create(url == null ? "" : url);
-            String host = stream.getHost();
-            if (!"https".equalsIgnoreCase(stream.getScheme()) || stream.getUserInfo() != null
-                    || host == null || !(host.equals("shorttv.live") || host.endsWith(".shorttv.live"))) {
-                throw new IOException("Источник вернул неподдерживаемый адрес видео");
-            }
-            return url;
-        } catch (JSONException | IllegalArgumentException error) {
-            throw new IOException("Не удалось прочитать ответ источника серий", error);
-        }
     }
 
     private static List<Drama> dramas(String path) throws IOException {
@@ -348,9 +215,8 @@ public final class VibeSource {
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(20000);
         connection.setRequestProperty("Accept", "application/json");
-        if (url.startsWith("https://edge.narto-drama.com/search?")) connection.setRequestProperty("X-Requested-With", "XMLHttpRequest");
-        connection.setRequestProperty("User-Agent", url.startsWith("https://edge.narto-drama.com/") || url.startsWith("https://nartodrama.com/")
-                ? "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36" : "DramaViewer/0.2 (Android)");
+        connection.setInstanceFollowRedirects(false);
+        connection.setRequestProperty("User-Agent", "DramaViewer/" + BuildConfig.VERSION_NAME + " (Android)");
         connection.setUseCaches(false);
         try {
             int status = connection.getResponseCode();

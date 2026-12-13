@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">DramaViewer</string>
+    <string name="downloads_total">Готово: %1$d · %2$s</string>
+    <string name="episode_count">Серий: %1$d</string>
+    <string name="episode_count_downloadable">Серий: %1$d · Можно скачать</string>
+</resources>

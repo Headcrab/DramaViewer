@@ -1,0 +1,94 @@
+package kz.shortdrama.viewer;
+
+import android.net.Uri;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+import java.io.File;
+import java.util.List;
+import java.util.Locale;
+
+import static org.junit.Assert.*;
+
+/** Opt-in public metadata checks; no credentials and no paid streams. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35)
+public class LiveSourcesTest {
+    @Test public void shortMaxIncludesFinalEpisode() throws Exception {
+        check("shortmax", "64563", "https://shorttv.live/ru/drama/дубляжсердце-на-полной-скорости-64563", 36);
+    }
+
+    @Test public void iviIncludesTitlesWithMoreEpisodesThanPreview() throws Exception {
+        check("ivi", "probivaya-lyod", "https://www.ivi.tv/watch/probivaya-lyod", 70);
+    }
+
+    @Test public void iviSixEpisodesHaveIndividualPublicPages() throws Exception {
+        String slug = "ya-polyubil-devushku-s-kavkaza";
+        List<VibeSource.Episode> rows = LocalizedEpisodes.load("ivi",
+                Uri.parse("https://www.ivi.tv/watch/" + slug), OfficialCatalog::get);
+        assertEquals(6, rows.size());
+        for (VibeSource.Episode row : rows) assertNotNull(row.page);
+    }
+
+    @Test public void storiesShowsTheDeclaredSeriesLength() throws Exception {
+        check("stories", "roman-bez-pamyati", "https://stories.show/app/projects/roman-bez-pamyati", 67);
+    }
+
+    @Test public void moboReelsUsesItsOwnCatalog() throws Exception {
+        check("moboreels", "214902418", "https://www.moboreels.com/drama/214902418", 50);
+    }
+
+    @Test public void vibeShortMetadataAndGlobalSearch() throws Exception {
+        List<VibeSource.Drama> rows = VibeSource.catalog(1);
+        assertFalse(rows.isEmpty());
+        assertFalse(VibeSource.search("любовь", 1).isEmpty());
+        List<VibeSource.Episode> episodes = VibeSource.episodes(rows.get(0));
+        assertFalse(episodes.isEmpty());
+        System.out.println("vibeshort: titles=" + rows.size() + ", sample episodes=" + episodes.size());
+    }
+
+    @Test public void dramaWaveMetadataAndOfficialLanding() throws Exception {
+        List<VibeSource.Drama> rows = NartoSource.catalog("dramawave", "");
+        assertFalse(rows.isEmpty());
+        assertEquals("m.mydramawave.com", EpisodeRoutes.series(rows.get(0)).getHost());
+        List<VibeSource.Episode> episodes = NartoSource.episodes(rows.get(0));
+        assertFalse(episodes.isEmpty());
+        System.out.println("dramawave: titles=" + rows.size() + ", sample episodes=" + episodes.size());
+    }
+
+    private static void check(String source, String id, String url, int expected) throws Exception {
+        List<VibeSource.Drama> titles = OfficialCatalog.load(source);
+        assertFalse(source, titles.isEmpty());
+        VibeSource.Drama drama = new VibeSource.Drama(id, url, "Тест", "", "", "ru", source);
+        List<VibeSource.Episode> episodes = OfficialCatalog.episodes(drama);
+        long links = episodes.stream().filter(e -> e.page != null).count();
+        System.out.printf(Locale.ROOT, "%s: titles=%d, episodes=%d, links=%d%n", source, titles.size(), episodes.size(), links);
+        assertEquals(source, expected, episodes.size());
+        for (int i = 0; i < episodes.size(); i++) assertEquals(source, i + 1, episodes.get(i).number);
+    }
+
+    /** Uses the production request, redirect and integrity validation path, not a test client. */
+    @Test public void downloadLicensedFirstEpisode() throws Exception {
+        OpenFilms.Film film = OpenFilms.ALL.get(0);
+        OfflineStore store = new OfflineStore(org.robolectric.RuntimeEnvironment.getApplication());
+        store.start(film);
+        String ticket = store.ticket(film);
+        File temp = store.partial(film, ticket);
+        try {
+            FilmTransfer.fetch(film, temp);
+            assertEquals(film.bytes, temp.length());
+            store.publish(film, ticket);
+            OfflineStore reopened = new OfflineStore(org.robolectric.RuntimeEnvironment.getApplication());
+            reopened.recover();
+            Uri uri = EpisodeRoutes.media(film.drama, OpenFilms.episodes(film.drama).get(0), reopened);
+            assertEquals("file", uri.getScheme());
+            assertTrue(reopened.ready(film));
+            FilmTransfer.verify(new File(uri.getPath()), film.bytes, film.sha256);
+            System.out.println("verified local " + film.title + ": " + reopened.bytes(film) + " bytes");
+        } finally { store.remove(film); }
+        assertFalse(store.ready(film));
+    }
+}

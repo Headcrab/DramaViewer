@@ -2,156 +2,152 @@ package kz.shortdrama.viewer;
 
 import android.net.Uri;
 
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Collections;
+import java.io.InterruptedIOException;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/** Public episode indexes only. A list entry does not imply access to its stream. */
 final class LocalizedEpisodes {
-    private static final Pattern SERIES_ID = Pattern.compile("-([1-9][0-9]*)$");
-    private static final Pattern SHORT_MAX_GRID = Pattern.compile(
-            "<a\\b([^>]*\\sclass=\"(?:episode|all-episodes-list-item)( locked)?\"[^>]*)>(.*?)</a>",
-            Pattern.DOTALL);
-    private static final Pattern SHORT_MAX_NUMBER = Pattern.compile(
-            "<span\\b[^>]*\\sclass=\"episode-number\"[^>]*>\\s*([1-9][0-9]*)\\s*</span>");
-    private static final Pattern NUXT_DATA = Pattern.compile(
-            "<script\\b[^>]*\\bid=\"__NUXT_DATA__\"[^>]*>(.*?)</script>", Pattern.DOTALL);
+    private static final Pattern COUNT = Pattern.compile("(?<!\\d)(\\d{1,4})\\s+сери(?:й|и|я|ю)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern IVI_NUMBER = Pattern.compile("^(\\d{1,4})\\s*\\.");
+    private static final Pattern MOBO_COUNT = Pattern.compile("/\\s*(\\d{1,4})\\s*\\)");
 
-    private LocalizedEpisodes() {}
+    interface Reader { String get(String address) throws IOException; }
 
-    static List<VibeSource.Episode> load(String source, Uri series) throws IOException {
-        String id = seriesId(series);
-        if (id.isEmpty() || !"shortmax".equals(source)) return Collections.emptyList();
-        String html = OfficialCatalog.get(series.toString());
-        Map<Integer, Boolean> entries = new TreeMap<>();
-        readShortMax(html, id, entries);
-        List<VibeSource.Episode> episodes = new ArrayList<>(entries.size());
-        for (Map.Entry<Integer, Boolean> entry : entries.entrySet()) {
-            episodes.add(new VibeSource.Episode(entry.getKey(), entry.getValue()));
-        }
-        return episodes;
-    }
+    private LocalizedEpisodes() { }
 
-    private static void readShortMax(String html, String id, Map<Integer, Boolean> entries) {
-        Pattern episodeLink = Pattern.compile(
-                "\\shref=\"/ru/episode/[^\"/?#]+-" + id + "-([1-9][0-9]{0,8})\"\\s*");
-        Matcher row = SHORT_MAX_GRID.matcher(html);
-        while (row.find()) {
-            Matcher href = episodeLink.matcher(row.group(1));
-            Matcher label = SHORT_MAX_NUMBER.matcher(row.group(3));
-            if (href.find() && label.find() && href.group(1).equals(label.group(1))) {
-                int number = Integer.parseInt(label.group(1));
-                boolean free = row.group(2) == null && !row.group(3).contains("lock-icon");
-                entries.merge(number, free, (previous, next) -> previous && next);
-            }
-        }
-    }
-
-    static String streamShortMax(VibeSource.Drama drama, Uri series, int number, boolean reserve,
-                                 boolean confirmedRussian) throws IOException {
-        String id = seriesId(series);
-        String path = series.getPath();
-        if (!id.matches("[0-9]+") || !id.equals(drama.id) || path == null || !path.startsWith("/ru/drama/")) {
-            throw new IOException("Некорректная карточка ShortMax");
-        }
-        String ep1Path = "/ru/episode/" + path.substring("/ru/drama/".length()) + "-1";
-        Uri ep1 = series.buildUpon().path(ep1Path).clearQuery().fragment(null).build();
-        String shortPlayCode = drama.code;
-        String officialUrl = null;
-        try {
-            String html = OfficialCatalog.get(ep1.toString());
-            Matcher payload = NUXT_DATA.matcher(html);
-            if (payload.find()) {
-                JSONArray data = new JSONArray(payload.group(1));
-                boolean idMismatch = false;
-                for (int i = 0; i < data.length(); i++) {
-                    JSONObject row = data.optJSONObject(i);
-                    if (row == null) continue;
-                    if (row.has("shortPlayId") && row.has("shortPlayCode")) {
-                        Object rawId = resolveNuxt(data, row, "shortPlayId");
-                        if (rawId != null && !id.equals(String.valueOf(rawId))) {
-                            idMismatch = true;
-                            break;
-                        }
-                        String code = resolveNuxtString(data, row, "shortPlayCode");
-                        if (code.matches("[0-9]+")) shortPlayCode = code;
-                    }
+    static List<VibeSource.Episode> load(String source, Uri series, Reader reader) throws IOException {
+        EpisodeIndex index = new EpisodeIndex();
+        String address = series.toString();
+        Document doc = Jsoup.parse(reader.get(address), address);
+        switch (source) {
+            case "shortmax": shortMax(doc, series, index, reader); break;
+            case "ivi": ivi(doc, series, index); break;
+            case "moboreels": mobo(doc, series, index); break;
+            case "stories":
+                index.declared(match(COUNT, doc.select("h2").text()));
+                for (Element item : doc.select("li[data-blocked]")) {
+                    index.add(number(item.text()), "false".equals(item.attr("data-blocked")), null);
                 }
-                if (!reserve && !idMismatch) {
-                    for (int i = 0; i < data.length(); i++) {
-                        JSONObject row = data.optJSONObject(i);
-                        if (row == null || !row.has("episodeNum") || !row.has("encryptedVideoUrl")) continue;
-                        Object rawEp = resolveNuxt(data, row, "episodeNum");
-                        if (rawEp instanceof Number && ((Number) rawEp).intValue() == number) {
-                            String candidate = pickShortMaxUrl(
-                                    resolveNuxtString(data, row, "encryptedVideoUrl"),
-                                    resolveNuxtString(data, row, "videoUrlOld"));
-                            if (candidate != null) {
-                                officialUrl = candidate;
-                                break;
-                            }
-                        }
-                    }
+                break;
+            default: throw new IOException("Неизвестный источник");
+        }
+        return index.build();
+    }
+
+    private static void shortMax(Document doc, Uri series, EpisodeIndex index, Reader reader) throws IOException {
+        String slug = series.getLastPathSegment();
+        if (slug == null) return;
+        index.declared(match(COUNT, doc.select(".episode-count").text()));
+        Pattern href = Pattern.compile("/ru/episode/" + Pattern.quote(slug) + "-(\\d{1,4})");
+        for (Element a : doc.select("a.all-episodes-list-item[href], a.episode[href]")) {
+            Uri uri = localLink(a, series);
+            if (uri == null) continue;
+            int n = matchPath(href, uri);
+            if (n == 0 || n != number(a.select(".episode-number").text())) continue;
+            index.add(n, !a.hasClass("locked") && a.selectFirst(".lock-icon") == null, uri.toString());
+        }
+        if (index.total() > 0 && index.size() == index.total()) return;
+        // A teaser may expose only 24 links. Follow only this title's own pagination,
+        // not recommendations, tracking links, or arbitrary URLs in the document.
+        String path = "/ru/episodes/" + slug;
+        Pattern page = Pattern.compile(Pattern.quote(path) + "/([1-9][0-9]?)");
+        TreeSet<Integer> pending = new TreeSet<>();
+        pending.add(1);
+        Set<Integer> seen = new HashSet<>();
+        while (!pending.isEmpty()) {
+            int p = pending.pollFirst();
+            if (!seen.add(p)) continue;
+            String url = series.buildUpon().path(path + (p == 1 ? "" : "/" + p)).build().toString();
+            Document list;
+            try { list = Jsoup.parse(reader.get(url), url); }
+            catch (InterruptedIOException interrupted) { throw interrupted; }
+            catch (IOException unavailable) {
+                if (index.size() == 0 && index.total() == 0) throw unavailable;
+                break;
+            }
+            for (Element a : list.select("a[href]")) {
+                Uri uri = localLink(a, series);
+                if (uri == null) continue;
+                int n = matchPath(href, uri);
+                if (n > 0) {
+                    // A pagination card has no reliable access flag. Do not overwrite the
+                    // explicit flag of a matching link from the title page.
+                    if (!index.contains(n)) index.add(n, false, uri.toString());
+                } else {
+                    int next = matchPath(page, uri);
+                    if (next > 0 && !seen.contains(next)) pending.add(next);
                 }
             }
-        } catch (IOException | JSONException ignored) {
+            if (index.total() > 0 && index.size() == index.total()) break;
         }
-        if (!reserve && officialUrl != null) return officialUrl;
-        VibeSource.Drama withCode = new VibeSource.Drama(drama.id, drama.slug, drama.title, drama.coverUrl,
-                drama.description, drama.language, "vibeshort", shortPlayCode);
-        try {
-            return VibeSource.nartoStream(withCode, number, reserve, confirmedRussian);
-        } catch (IOException unavailable) {
+    }
+
+    private static void ivi(Document doc, Uri series, EpisodeIndex index) {
+        for (Element script : doc.select("script[type=application/ld+json]")) {
             try {
-                return VibeSource.alternativeStream("shortmax", drama.id, number);
-            } catch (IOException fallbackUnavailable) {
-                return VibeSource.alternativeStream("vibeshort", drama.id, number);
-            }
+                JSONObject data = new JSONObject(script.data());
+                if (!"TVSeries".equals(data.optString("@type"))) continue;
+                Uri identity = OfficialCatalog.watchUri("ivi", data.optString("url"));
+                if (identity != null && series.equals(identity)) index.declared(data.optInt("numberOfEpisodes"));
+            } catch (JSONException ignored) { /* Public anchors still work. */ }
+        }
+        Pattern href = Pattern.compile(Pattern.quote(series.getPath()) + "/[0-9]+");
+        for (Element a : doc.select("a[href]")) {
+            Uri uri = localLink(a, series);
+            if (uri == null || uri.getPath() == null || !href.matcher(uri.getPath()).matches()) continue;
+            int n = match(IVI_NUMBER, a.select(".nbl-posterUprightDetailBlock__titleText").text());
+            index.add(n, false, uri.toString());
         }
     }
 
-    private static String seriesId(Uri series) {
-        String path = series.getEncodedPath();
-        Matcher seriesId = SERIES_ID.matcher(path == null ? "" : path);
-        return seriesId.find() ? seriesId.group(1) : "";
-    }
-
-    private static Object resolveNuxt(JSONArray data, JSONObject row, String key) {
-        if (!row.has(key)) return null;
-        int idx = row.optInt(key, -1);
-        return idx >= 0 && idx < data.length() ? data.opt(idx) : null;
-    }
-
-    private static String resolveNuxtString(JSONArray data, JSONObject row, String key) {
-        Object value = resolveNuxt(data, row, key);
-        return value instanceof String ? (String) value : "";
-    }
-
-    private static String pickShortMaxUrl(String enc, String old) {
-        String candidate = "";
-        if (!enc.isEmpty()) {
-            try {
-                JSONObject obj = new JSONObject(enc);
-                candidate = obj.optString("video_720", "");
-                if (candidate.isEmpty()) candidate = obj.optString("video_480", "");
-                if (candidate.isEmpty()) candidate = obj.optString("video_1080", "");
-                if (candidate.isEmpty()) candidate = old;
-            } catch (JSONException ignored) {
-                candidate = enc;
-            }
-        } else {
-            candidate = old;
+    private static void mobo(Document doc, Uri series, EpisodeIndex index) {
+        String slug = series.getLastPathSegment();
+        if (slug == null) return;
+        String id = slug.substring(slug.lastIndexOf('-') + 1);
+        Pattern href = Pattern.compile("/episode/[^/]+-" + Pattern.quote(id) + "-(\\d{1,4})");
+        index.declared(match(MOBO_COUNT, doc.select(".episodes-title").text()));
+        for (Element a : doc.select(".episodes-list a[href]")) {
+            Uri uri = localLink(a, series);
+            if (uri == null) continue;
+            index.add(matchPath(href, uri), false, uri.toString());
         }
-        if (candidate.isEmpty()) return null;
-        if (candidate.startsWith("/")) candidate = "https://akamai-static.shorttv.live" + candidate;
-        return OfficialCatalog.allowedHost(Uri.parse(candidate), "shorttv.live") ? candidate : null;
+    }
+
+    /** Ignore untrusted HTML base tags; resolve root-relative links against the verified origin. */
+    private static Uri localLink(Element a, Uri series) {
+        String raw = a.attr("href");
+        Uri uri = raw.startsWith("/") && !raw.startsWith("//")
+                ? Uri.parse("https://" + series.getHost() + raw) : Uri.parse(raw);
+        boolean sameSite = series.getHost().equals(uri.getHost())
+                || ("www.ivi.tv".equals(series.getHost()) && "www.ivi.ru".equals(uri.getHost()));
+        if (!OfficialCatalog.safeHttps(uri) || !sameSite || uri.getPath() == null) return null;
+        return series.buildUpon().path(uri.getPath()).clearQuery().fragment(null).build();
+    }
+
+    private static int matchPath(Pattern pattern, Uri uri) {
+        if (uri.getPath() == null) return 0;
+        Matcher m = pattern.matcher(uri.getPath());
+        return m.matches() ? number(m.group(1)) : 0;
+    }
+
+    private static int match(Pattern pattern, String value) {
+        Matcher m = pattern.matcher(value);
+        return m.find() ? number(m.group(1)) : 0;
+    }
+
+    private static int number(String value) {
+        return value != null && value.matches("[0-9]{1,4}") ? Integer.parseInt(value) : 0;
     }
 }

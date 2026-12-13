@@ -1,45 +1,64 @@
-# DramaViewer
+<img src="docs/brand/wordmark.svg" alt="DramaViewer" width="360">
 
 [Русский](README.md) · **English** · [简体中文](README.zh-CN.md)
 
-An Android app for finding and watching short dramas. Search by title, bookmark shows, and pick up from your watch history. The app interface is in Russian.
+# DramaViewer for Android
 
-## Install
+Search for short dramas by their Russian titles, save bookmarks and resume playback. **Короткий метр** (Short films) includes complete films you can keep on your phone. The interface is in Russian. Requires Android 8.0 or newer.
 
-1. On your phone, sign in to GitHub with an account that has access to the private repository. [Open the latest release](https://github.com/Headcrab/DramaViewer/releases/latest)
-2. Under **Assets**, download and open `DramaViewer-*.apk`. The app requires Android 8.0 or later. On first install, Android may ask you to allow installs from the app you opened the APK with.
+## Install and update
 
-To update, install the new APK over the previous version from this repository's releases. Your bookmarks, watch history, and watched markers carry over.
+1. Sign in to GitHub with access to the [private repository](https://github.com/Headcrab/DramaViewer). Open [Releases](https://github.com/Headcrab/DramaViewer/releases).
+2. Pick a stable release with a signed `DramaViewer-*.apk` under **Assets**. Source archives are not Android installers. If a new version has no APK, use the [latest stable release](https://github.com/Headcrab/DramaViewer/releases/latest).
+3. Open the APK on the phone and, if prompted, allow installation only from the app used to open this file.
 
-Entries for BlinkDrama, SEZOOON, and FlexTV from test builds stay on your device. The app hides them from bookmarks and watch history.
+Install over the existing app. Both the package ID and signing certificate must match. **Do not uninstall to resolve a signature mismatch.** Uninstalling deletes local downloads, history and bookmarks.
 
-## Use the app
+## Find and watch
 
-- **Find a show.** Search by title across VibeShort, ReelShort, DramaWave, MoboReels, and ShortMax. To browse one catalog, clear the search box and select its tab.
-- **Switch episodes.** Swipe up on the video for the next episode or down for the previous one. The player remembers your autoplay setting.
-- **Control playback.** Tap the expand icon for full screen. Press and hold the video to play at 2×, then release to return to normal speed. The screen stays on during playback.
-- **Track what you watched.** An episode gets a check mark when it finishes. Use the icons above the search box to open bookmarks and watch history.
+- **Каталог**: scroll the source strip horizontally. The toolbar switches between posters and a compact list and can refresh the catalog. Search spans all collections; clear the query to return to the selected one.
+- **Закладки**: use the bookmark in the title page or hold a poster. Newest bookmarks appear first.
+- **Серии**: long episode lists use ranges of 30. Tap a number to watch; hold to mark or unmark it. A check mark means watched. ↗ opens the provider, not necessarily a free episode.
+- **Player**: tap to pause or resume, or show controls in full screen. Double-tap the left or right side to seek 10 seconds. Hold for 2× speed; swipe up/down to change episodes. Optional autoplay never launches an external site by itself.
+- **Продолжить просмотр**: playback no longer starts on launch. The home screen offers the latest unfinished episode and the internal player remembers the time. For external playback, mark progress manually.
+- **История**: clearing history also clears watched markers and positions, not bookmarks or downloads. Old BlinkDrama, SEZOOON and FlexTV test entries stay hidden.
 
-Available episodes play in DramaViewer. A **$** means the source lists an episode as paid. Playback availability depends on the source. Swipe sideways across the tabs to see more sources.
+## Catalogs and availability
 
-ShortMax shows the provider's dubbing labels. A Russian title may come with audio in another language.
-
-## Cache and data usage
-
-| What is stored | How it works |
+| Collection | Playback |
 | --- | --- |
-| Catalogs | The last downloaded selection opens offline. When you open a catalog more than 30 minutes after its last refresh, the app updates it in the background. Up to 5 MiB total, kept for up to 7 days. |
-| Video | Previously loaded portions can be reused. Up to 512 MiB, with portions removed after 7 days without use. Opening an episode still requires an internet connection to get the playback link. |
-| Next episode | While you watch, the app can preload about 10 seconds of the next episode. Preloading runs only on unmetered networks. |
+| [VibeShort](https://www.vibeshort.live/ru) | Only episodes explicitly marked free use the internal player. The provider handles the rest. |
+| [Иви](https://www.ivi.tv/shorts) and [Сторис](https://stories.show/app/serials/collections/teper-besplatno) | New mini-drama collections with official outbound links. |
+| [ShortMax](https://shorttv.live/ru/dramas) and [MoboReels](https://www.moboreels.com/ru/dramas) | First-party Russian catalogs. ShortMax uses its full index and falls back to paginated pages. |
+| [DramaWave](https://mydramawave.com/) | Russian dubbing selections indexed by Narto Drama, opening on DramaWave. |
+| [ReelShort](https://www.reelshort.com/ru) | Eight hand-checked series and a shortcut to the complete catalog. No automated page scraping. |
+| [Короткий метр](docs/open-films.md) | Four titles, six Blender Foundation videos available for streaming and download. |
 
-## Build from source
+A listed number is not an entitlement. When the publisher declares a total, the app displays the full range even when the preview is shorter. Without a direct link, choose the episode on the provider's series page. Sign-in, subscriptions and regional restrictions still apply. A Russian title does not guarantee Russian audio.
 
-Install JDK 17 or newer and Android SDK Platform 35. Set the SDK location in Android Studio or through `ANDROID_HOME`. Run this from the repository root.
+## Offline viewing and data
+
+1. Open **Загрузки → Открыть короткометражки**. Select a film and tap its download icon. For Caminandes you can also choose **Скачать все серии**.
+2. New transfers default to unmetered networks, usually Wi-Fi. Change the switch under **Загрузки**. Android may defer background work when resources are low.
+3. Wait for **Скачано**. Files are published only after length and SHA-256 verification. You can cancel, retry or discard partial files. Transfers resume when the server supports HTTP Range.
+4. In airplane mode, open **Загрузки → Смотреть офлайн**. Use the trash icon to delete a copy. Files are in the app's private, non-backed-up storage, outside the cache.
+
+Only [allowlisted CC BY films](docs/open-films.md) can be downloaded. Free playback elsewhere is not a download license. Catalog snapshots use up to 5 MiB for seven days and refresh after 30 minutes. Stream cache is limited to 512 MiB; fragments expire after seven idle days. It is **not an offline copy**. Up to ten seconds of the next eligible episode may preload on an unmetered network.
+
+Android permissions cover Internet access, network state and restoring scheduled jobs across reboot (`RECEIVE_BOOT_COMPLETED`). No access to personal files is requested. A search provider may receive your query. Bookmarks, history and progress remain on device.
+
+## Build and verify
+
+Use JDK 17 or 21, Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME` or select the SDK in Android Studio. The Gradle 8.11.1 Wrapper verifies its distribution checksum. On Windows use `gradlew.bat`.
 
 ```sh
-./gradlew assembleDebug
+./gradlew testDebugUnitTest lintDebug assembleDebug
+./gradlew assembleRelease assembleDebugAndroidTest
 ```
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. On Windows, use `gradlew.bat assembleDebug`.
+- Debug APK: `app/build/outputs/apk/debug/app-debug.apk`. Its locally generated key may not match an installed app.
+- Unsigned production APK: `app/build/outputs/apk/release/app-release-unsigned.apk`. Follow [signing and release checks](docs/releasing.md) before distribution.
+- Live tests: `./gradlew -PverifySources testDebugUnitTest`. These need network access and download a 35 MB film. Provider responses may change.
+- Use a disposable Android device or emulator for `./gradlew connectedDebugAndroidTest`. Instrumented tests also require a network.
 
-To run instrumented tests, connect a device or start an emulator, then run `./gradlew connectedDebugAndroidTest`. Network tests depend on source availability. [Technical notes in Russian](memory/docs/project.md)
+[Release notes](docs/releases/0.21.0.md) · [Technical notes](memory/docs/project.md) · [Credits](docs/open-films.md)

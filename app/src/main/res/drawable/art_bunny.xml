@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="140dp" android:height="196dp" android:viewportWidth="200" android:viewportHeight="280">
+    <path android:pathData="M0 0 H200 V280 H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="0" android:endX="30" android:endY="215"
+                android:startColor="#328F8B" android:endColor="#FFE38D" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#44FFF8BB" android:pathData="M47 105 A70 70 0 1 1 187 105 A70 70 0 1 1 47 105Z"/>
+    <path android:fillColor="#FFEFB1" android:pathData="M67 105 A50 50 0 1 1 167 105 A50 50 0 1 1 67 105Z"/>
+    <path android:fillColor="#FFF5D1" android:pathData="M0 83 H18 Q30 71 45 83 H70 L74 87 H0Z M142 111 H174 Q187 99 200 109 V115 H145Z"/>
+    <path android:fillColor="#81AB6A" android:pathData="M0 125 Q50 114 92 147 Q158 118 200 131 V280 H0Z"/>
+    <path android:fillColor="#5E995D" android:pathData="M0 128 Q60 128 110 163 Q159 129 200 146 V280 H0Z"/>
+    <path android:fillColor="#3E795A" android:pathData="M0 164 Q30 142 77 166 Q164 174 200 155 V280 H0Z"/>
+    <path android:fillColor="#F8C76C" android:pathData="M85 154 Q151 157 128 169 Q88 182 144 191 L163 211 Q26 187 112 166 Q124 159 85 154Z"/>
+    <path android:fillColor="#22594E" android:pathData="M0 0 H67 L50 13 L79 22 L55 38 L51 64 L22 80 L25 105 L0 122Z M0 180 Q39 173 90 197 Q152 201 200 183 V280 H0Z M200 0 H174 Q164 23 176 37 L150 53 L178 63 L165 83 L200 99Z"/>
+    <path android:fillColor="#123F40" android:pathData="M0 5 L29 32 L24 81 L65 57 L33 93 L35 177 L47 199 H0Z M200 38 L179 55 L174 96 L146 91 L172 112 L166 200 L200 210Z M0 204 Q39 202 91 232 Q138 199 200 211 V280 H0Z"/>
+    <path android:fillColor="#FFD68B" android:pathData="M94 113 Q81 86 96 98 Q108 102 99 115 Q105 126 94 117 Q86 123 82 115 Q78 104 94 113Z M67 127 Q56 113 68 119 Q78 111 72 125 Q74 137 67 127Z"/>
+    <path android:fillColor="#0E3036" android:pathData="M0 222 Q91 268 200 220 V280 H0Z"/>
+</vector>

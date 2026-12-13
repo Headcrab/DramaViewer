@@ -27,22 +27,22 @@ public class OfficialCatalogTest {
 
     @Test public void linksRequireTheOfficialDomainAndDropQueryParameters() {
         Uri url = OfficialCatalog.watchUri("shortmax",
-                "https://www.shorttv.live/ru/drama/sample-63911?redirect=https://example.org");
+                "https://www.shorttv.live/ru/drama/sample-64563?redirect=https://example.org");
         assertNotNull(url);
         assertNull(url.getQuery());
-        assertNull(OfficialCatalog.watchUri("shortmax", "https://www.shorttv.live.example.org/ru/drama/sample-63911"));
-        assertNull(OfficialCatalog.watchUri("shortmax", "https://example.org@www.shorttv.live/ru/drama/sample-63911"));
+        assertNull(OfficialCatalog.watchUri("shortmax", "https://www.shorttv.live.example.org/ru/drama/sample-64563"));
+        assertNull(OfficialCatalog.watchUri("shortmax", "https://example.org@www.shorttv.live/ru/drama/sample-64563"));
         assertNull(OfficialCatalog.watchUri("shortmax", "https://www.shorttv.live/ru/dramas"));
     }
 
     @Test public void shortMaxPublishesEpisodeNumbers() throws IOException {
-        assertEpisodes("shortmax", "63911",
-                "https://www.shorttv.live/ru/drama/дубляжбольше-не-твоя-связь-63911", 30);
+        assertEpisodes("shortmax", "64563",
+                "https://www.shorttv.live/ru/drama/дубляжсердце-на-полной-скорости-64563", 36);
     }
 
     @Test public void paidEpisodesAreMarkedInEpisodeLists() throws IOException {
-        assertEpisodeFreeStatus("shortmax", "63911",
-                "https://www.shorttv.live/ru/drama/дубляжбольше-не-твоя-связь-63911", 1, 15);
+        assertEpisodeFreeStatus("shortmax", "64563",
+                "https://www.shorttv.live/ru/drama/дубляжсердце-на-полной-скорости-64563", 1, 15);
     }
 
     private void assertEpisodeFreeStatus(String source, String id, String series,

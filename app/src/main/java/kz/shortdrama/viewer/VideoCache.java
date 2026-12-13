@@ -62,8 +62,7 @@ final class VideoCache {
     }
 
     static boolean isHls(VibeSource.Drama drama, Uri uri) {
-        return drama.source.equals("vibeshort") || drama.source.equals("dramawave")
-                || OfficialCatalog.supports(drama.source)
+        return drama.source.equals("vibeshort")
                 || Util.inferContentType(uri) == C.CONTENT_TYPE_HLS;
     }
 

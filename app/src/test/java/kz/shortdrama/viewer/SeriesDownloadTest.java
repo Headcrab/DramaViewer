@@ -51,7 +51,7 @@ public class SeriesDownloadTest {
         assertNull(SeriesDownload.inspect(title, Arrays.asList(1, 1, 3), store));
         assertNull(SeriesDownload.inspect(title, Arrays.asList(1, 2, 3, 4), store));
         assertNull(SeriesDownload.inspect(OpenFilms.TITLES.get(1), Arrays.asList(1), store));
-        assertNull(SeriesDownload.inspect(ReelSource.loadCatalog().get(0), numbers, store));
+        assertNull(SeriesDownload.inspect(ReelSource.referenceTitles().get(0), numbers, store));
         VibeSource.Drama other = new VibeSource.Drama(title.id, title.slug, title.title, "", "", "ru", "ivi");
         assertNull(SeriesDownload.inspect(other, numbers, store));
     }

@@ -36,7 +36,7 @@ final class EpisodeListCache {
     }
 
     private AtomicFile target(VibeSource.Drama drama) {
-        String key = EpisodeFiles.key(drama);
+        String key = DramaIdentity.key(drama);
         if ((!PublishedEpisodes.networkSource(drama.source) && !OfficialEpisodes.supports(drama.source))
                 || key.length() > 220) return null;
         return new AtomicFile(new File(directory, key + ".json"));

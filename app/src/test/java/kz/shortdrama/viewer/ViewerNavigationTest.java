@@ -182,110 +182,53 @@ public class ViewerNavigationTest {
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
     }
 
-    @Test public void legacyGridIncludesPaidRowsWithoutStartingPlayersOrExternalLinks() throws Exception {
-        await("Что посмотреть");
-        assertNull(find(root, "Переродилась, чтобы полюбить того самого"));
-        tap("ReelShort");
-        tap("Переродилась, чтобы полюбить того самого");
+    @Test public void legacyGridIncludesPaidRowsWithoutFilePickerOrExternalLinks() throws Exception {
+        VibeSource.Drama title = ReelSource.referenceTitles().get(0);
+        cacheNumbers(title, 91);
+        activity.getPreferences(Context.MODE_PRIVATE).edit().putString("bookmarks",
+                new org.json.JSONArray().put(new org.json.JSONObject(DramaIdentity.describe(title, 91))).toString()).commit();
+        tap("Закладки");
+        tap(title.title);
         await("Серий: 91");
         assertNull(find(root, "Скачать сериал полностью"));
-        assertNull(find(root, "Смотреть · серия 1"));
+        assertNotNull(find(root, "Смотреть · серия 1"));
         assertNotNull(find(root, "Серия 1"));
         assertNotNull(find(root, "Серия 9"));
         assertNotNull(find(root, "Серия 10, платная"));
         assertNotNull(find(root, "Серия 91, платная"));
         assertNull(find(root, "1–30"));
         assertNull(find(root, "91–91"));
-        assertNotNull(find(root, "91"));
         assertEquals(91, grid(root).getChildCount());
         assertEquals(6, grid(root).getColumnCount());
-        tap("91");
-        android.app.AlertDialog info = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
-        assertNotNull(info);
-        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-        info.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+        assertNull(find(root, "Добавить своё видео"));
+        assertNull(find(root, "Заменить файл"));
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
         assertEquals("[]", activity.getPreferences(Context.MODE_PRIVATE).getString("history", "[]"));
         screenshot("reelshort-full-index");
-        tap("Добавить своё видео");
-        android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
-        assertNotNull(dialog);
-        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-        android.widget.EditText number = input(dialog.getWindow().getDecorView());
-        assertNotNull(number);
-        number.setText("92");
-        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
-        assertNotNull(number.getError());
-        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-        number.setText("91");
-        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
-        android.content.Intent next = Shadows.shadowOf(activity).getNextStartedActivity();
-        assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT, next.getAction());
-        assertTrue(next.getBooleanExtra(android.content.Intent.EXTRA_LOCAL_ONLY, false));
-        assertNull(next.getData());
     }
 
-    private android.widget.EditText input(View view) {
-        if (view instanceof android.widget.EditText field) return field;
-        if (view instanceof ViewGroup group) for (int i = 0; i < group.getChildCount(); i++) {
-            android.widget.EditText found = input(group.getChildAt(i));
-            if (found != null) return found;
-        }
-        return null;
-    }
-
-    @Test public void sparseFilesKeepOriginalNumbersAndManualProgressSkipsGaps() throws Exception {
-        VibeSource.Drama title = ReelSource.loadCatalog().get(0);
-        android.content.SharedPreferences.Editor files = activity.getSharedPreferences("episode_files_v1", Context.MODE_PRIVATE)
-                .edit().putString("title:" + EpisodeFiles.key(title), EpisodeFiles.describe(title, 91));
-        for (int n : new int[]{91, 5}) {
-            android.net.Uri uri = android.net.Uri.parse("content://local/videos/" + n);
-            activity.getContentResolver().takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            files.putString("file:" + EpisodeFiles.key(title) + ":" + n, uri.toString());
-        }
-        files.commit();
-        org.json.JSONObject stale = new org.json.JSONObject(EpisodeFiles.describe(title, 91)).put("episode", 7);
-        activity.getPreferences(Context.MODE_PRIVATE).edit().putString("history",
-                new org.json.JSONArray().put(stale).toString()).commit();
-        controller.pause().stop().start().resume().visible();
-        tap("Загрузки");
-        tap("Каталог");
-        await("Серия 91");
-        assertNull(find(root, "Серия 7"));
-        tap(title.title + ", ReelShort · С устройства");
-        await("Серий: 91");
-        assertNotNull(find(root, "Серия 5"));
-        assertNotNull(find(root, "Серия 91, платная"));
-        assertNotNull(find(root, "Серия 6"));
-        assertNotNull(find(root, "Серия 90, платная"));
-        assertNull(find(root, "Скачать сериал полностью"));
-        assertNotNull(find(root, "Продолжить · серия 91"));
-        assertTrue(find(root, "Серия 5").performLongClick());
-        await("Серия 5, просмотрена");
-        assertNotNull(find(root, "Продолжить · серия 91"));
-        screenshot("sparse-episodes");
-        assertTrue(find(root, "Серия 91, платная").performLongClick());
-        await("Смотреть · серия 5");
-        activity.onBackPressed();
-        await("Что посмотреть");
-        assertNull(find(root, "Продолжить просмотр"));
-        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
-    }
-
-    @Test public void oldCatalogOnlyHistoryCannotBecomeAResumeButton() throws Exception {
-        VibeSource.Drama title = ReelSource.loadCatalog().get(0);
-        org.json.JSONObject row = new org.json.JSONObject(EpisodeFiles.describe(title, 91)).put("episode", 91);
+    @Test public void onlineCatalogHistoryCreatesResumeWithoutLocalFiles() throws Exception {
+        VibeSource.Drama title = ReelSource.referenceTitles().get(0);
+        cacheNumbers(title, 91);
+        org.json.JSONObject row = new org.json.JSONObject(DramaIdentity.describe(title, 91)).put("episode", 91);
         String history = new org.json.JSONArray().put(row).toString();
         activity.getPreferences(Context.MODE_PRIVATE).edit().putString("history", history).commit();
         tap("История");
         tap(title.title);
         await("Серий: 91");
         assertNotNull(find(root, "Серия 91, платная"));
-        assertNull(find(root, "Продолжить · серия 91"));
+        assertNotNull(find(root, "Продолжить · серия 91"));
+        assertNull(find(root, "Добавить своё видео"));
         activity.onBackPressed();
         tap("Каталог");
-        assertNull(find(root, "Продолжить просмотр"));
+        assertNotNull(find(root, "Продолжить просмотр"));
         assertEquals(history, activity.getPreferences(Context.MODE_PRIVATE).getString("history", ""));
+    }
+
+    private void cacheNumbers(VibeSource.Drama title, int total) {
+        java.util.ArrayList<Integer> numbers = new java.util.ArrayList<>();
+        for (int number = 1; number <= total; number++) numbers.add(number);
+        new EpisodeListCache(activity.getCacheDir()).write(title, numbers);
     }
 
     private android.widget.GridLayout grid(View view) {
@@ -300,14 +243,17 @@ public class ViewerNavigationTest {
     @Test public void allFiveOriginalCatalogsKeepTheirContinuousGrid() throws Exception {
         VibeSource.Drama[] titles = {
                 ReferenceCards.titles("vibeshort", null).get(0),
-                ReelSource.loadCatalog().get(0),
+                ReelSource.referenceTitles().get(0),
                 new VibeSource.Drama("mlkgXXTTqY", "", "Система подарила мне трёх девушек", "", "", "ru", "dramawave"),
                 new VibeSource.Drama("214902418", "", "Богиня из супермаркета", "", "", "ru", "moboreels"),
                 ReferenceCards.titles("shortmax", null).get(3)
         };
         int[] totals = {30, 91, 30, 50, 36};
         org.json.JSONArray bookmarks = new org.json.JSONArray();
-        for (VibeSource.Drama title : titles) bookmarks.put(new org.json.JSONObject(EpisodeFiles.describe(title, 1)));
+        for (int i = 0; i < titles.length; i++) {
+            cacheNumbers(titles[i], totals[i]);
+            bookmarks.put(new org.json.JSONObject(DramaIdentity.describe(titles[i], 1)));
+        }
         activity.getPreferences(Context.MODE_PRIVATE).edit().putString("bookmarks", bookmarks.toString()).commit();
         tap("Закладки");
         for (int i = 0; i < titles.length; i++) {
@@ -329,7 +275,8 @@ public class ViewerNavigationTest {
                 assertNull(find(root, "1–30"));
             }
             assertNull(find(root, "Скачать сериал полностью"));
-            assertNull(find(root, "Смотреть · серия 1"));
+            assertNotNull(find(root, "Смотреть · серия 1"));
+            assertNull(find(root, "Добавить своё видео"));
             assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
             activity.onBackPressed();
             await("Закладки");
@@ -348,7 +295,7 @@ public class ViewerNavigationTest {
         org.json.JSONArray bookmarks = new org.json.JSONArray();
         EpisodeListCache cache = new EpisodeListCache(activity.getCacheDir());
         for (VibeSource.Drama title : new VibeSource.Drama[]{ivi, stories}) {
-            bookmarks.put(new org.json.JSONObject(EpisodeFiles.describe(title, 1)));
+            bookmarks.put(new org.json.JSONObject(DramaIdentity.describe(title, 1)));
             java.util.ArrayList<Integer> numbers = new java.util.ArrayList<>();
             int total = "ivi".equals(title.source) ? 6 : 67;
             for (int number = 1; number <= total; number++) numbers.add(number);

@@ -55,12 +55,14 @@ public class OfficialCatalogTest {
         return LocalizedEpisodes.load("shortmax", title, url -> html.toString());
     }
 
-    @Test public void fullIndexRetainsOriginalNumbersWithoutCreatingAPublicVideo() throws IOException {
+    @Test public void fullIndexRetainsOriginalNumbersAndFormsOnlineQueue() throws IOException {
         List<VibeSource.Episode> parsed = fixture();
         assertEquals(36, parsed.size());
-        for (int i = 0; i < parsed.size(); i++) assertEquals(i + 1, parsed.get(i).number);
+        java.util.ArrayList<Integer> numbers = new java.util.ArrayList<>();
+        for (VibeSource.Episode row : parsed) numbers.add(row.number);
         VibeSource.Drama title = new VibeSource.Drama("64563", "", "Тест", "", "", "ru", "shortmax");
-        assertTrue(WatchOrder.select(title, parsed, java.util.Collections.emptyList()).numbers.isEmpty());
+        assertTrue(WatchOrder.select(title, parsed).numbers.isEmpty());
+        assertEquals(36, WatchOrder.published(title, numbers).numbers.size());
     }
 
     @Test public void paidEpisodesAreMarkedInMetadataOnly() throws IOException {

@@ -62,11 +62,10 @@ public class OfficialEpisodesTest {
         assertTrue(saved.fresh);
         List<VibeSource.Episode> cached = OfficialEpisodes.cached(saved);
         assertEquals(3, cached.size());
-        WatchOrder playback = WatchOrder.select(title, Collections.emptyList(),
-                Arrays.asList(new VibeSource.Episode(70, false), new VibeSource.Episode(91, false)));
-        assertEquals(Arrays.asList(1, 2, 70, 91), OfficialEpisodes.numbers(
+        WatchOrder playback = WatchOrder.select(title, Collections.emptyList());
+        assertEquals(Arrays.asList(1, 2, 70), OfficialEpisodes.numbers(
                 OfficialEpisodes.display(cached, playback)));
-        assertEquals(Arrays.asList(70, 91), playback.numbers);
+        assertTrue(playback.numbers.isEmpty());
         for (VibeSource.Episode row : cached) {
             assertFalse(EpisodeRoutes.nativePlayer(title, row));
             assertFalse(EpisodeRoutes.nativePlayer(title, new VibeSource.Episode(row.number, true)));

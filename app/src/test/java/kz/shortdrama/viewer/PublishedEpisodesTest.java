@@ -51,7 +51,7 @@ public class PublishedEpisodesTest {
 
     @Test public void paidMarkersFollowMetadataNotThePresenceOfVideo() throws Exception {
         int[] firstPaid = {10, 13, 12, 2, 10, 11, 10, 9, 13};
-        List<VibeSource.Drama> titles = ReelSource.loadCatalog();
+        List<VibeSource.Drama> titles = ReelSource.referenceTitles();
         assertEquals(firstPaid.length, titles.size());
         for (int i = 0; i < titles.size(); i++) {
             VibeSource.Drama drama = titles.get(i);
@@ -79,7 +79,10 @@ public class PublishedEpisodesTest {
         assertFalse(NartoSource.matches(title("moboreels", "7", url)));
         assertFalse(NartoSource.matches(title("moboreels", "214902418", url + "&book_id=7")));
         assertFalse(NartoSource.matches(title("moboreels", "214902418", url.replace("com/", "com.example.org/"))));
-        for (String source : Arrays.asList("shortmax", "vibeshort", "reelshort", "ivi", "stories")) {
+        for (String source : Arrays.asList("shortmax", "vibeshort", "reelshort", "dramawave", "moboreels")) {
+            assertTrue(PublishedEpisodes.networkSource(source));
+        }
+        for (String source : Arrays.asList("ivi", "stories")) {
             try {
                 PublishedEpisodes.load(title(source, "7", url));
                 fail("Must never request an unapproved list");
@@ -101,9 +104,8 @@ public class PublishedEpisodesTest {
         assertNull(reopened.read(title("moboreels", "book1", ""), now));
         assertNull(reopened.read(title("dramawave", "book2", ""), now));
         assertNull(reopened.read(new VibeSource.Drama("book1", "", "Тест", "", "", "en", "dramawave"), now));
-        WatchOrder playable = WatchOrder.select(title, Collections.emptyList(),
-                Arrays.asList(new VibeSource.Episode(17, false), new VibeSource.Episode(91, false)));
-        assertEquals(Arrays.asList(4, 1, 17, 91), PublishedEpisodes.display(numbers, playable));
+        WatchOrder playable = WatchOrder.published(title, Arrays.asList(17, 91));
+        assertEquals(Arrays.asList(4, 1, 17), PublishedEpisodes.display(numbers, playable));
         assertEquals(Arrays.asList(17, 91), playable.numbers);
         assertNull(reopened.read(title, now + TimeUnit.DAYS.toMillis(8)));
     }

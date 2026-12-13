@@ -1,15 +1,18 @@
 package kz.shortdrama.viewer;
 
 import android.net.Uri;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.URLEncoder;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -60,14 +63,65 @@ public final class NartoSource {
 
     public static List<VibeSource.Episode> episodes(VibeSource.Drama drama) throws IOException {
         String page = get(detailUrl(drama));
-        Matcher links = Pattern.compile("class=\"episode-item\"[^>]*title=\"Episode ([0-9]{1,4})\"").matcher(page);
+        Matcher links = Pattern.compile("class=\"episode-item\"[^>]*title=\"Episode ([0-9]+)\"").matcher(page);
         LinkedHashMap<Integer, VibeSource.Episode> episodes = new LinkedHashMap<>();
         while (links.find()) {
             int number = Integer.parseInt(links.group(1));
-            if (number > 0 && number <= EpisodeIndex.MAX) episodes.put(number, new VibeSource.Episode(number, false));
+            if (number > 0 && number <= 1000) episodes.put(number, new VibeSource.Episode(number, false));
         }
         if (episodes.isEmpty()) throw new IOException("Список серий недоступен");
         return new ArrayList<>(episodes.values());
+    }
+
+    public static String stream(VibeSource.Drama drama, int number) throws IOException {
+        return stream(drama, number, false);
+    }
+
+    static String stream(VibeSource.Drama drama, int number, boolean refresh) throws IOException {
+        if (number < 1 || number > 1000) throw new IOException("Некорректный номер серии");
+        String detail = detailUrl(drama);
+        String page = get(detail + "/" + number + "?lang=ru-RU");
+        if (!page.contains("const initialEpisodeNumber = " + number + ";")
+                || !page.contains("const movieSourceAppName = \"" + drama.source + "\";")) throw new IOException("Источник вернул другую серию");
+        Matcher found = Pattern.compile("const initialSourceUrl = (\"(?:\\\\.|[^\"\\\\])*\")\\s*;").matcher(page);
+        try {
+            String url = found.find() ? (String) new JSONTokener(found.group(1)).nextValue() : "";
+            if (drama.source.equals("moboreels")) {
+                Matcher context = Pattern.compile("const refreshSourceContextToken = (\"(?:\\\\.|[^\"\\\\])*\")\\s*;").matcher(page);
+                if (!context.find()) throw new IOException("Данные сериала недоступны");
+                String[] parts = ((String) new JSONTokener(context.group(1)).nextValue()).split("\\.");
+                if (parts.length != 2) throw new IOException("Некорректные данные сериала");
+                JSONObject metadata = new JSONObject(new String(Base64.decode(parts[0], Base64.URL_SAFE | Base64.NO_WRAP), StandardCharsets.UTF_8));
+                if (!drama.id.equals(metadata.optString("source_book_id")) || !drama.source.equals(metadata.optString("source_app_name")))
+                    throw new IOException("Источник вернул другой сериал");
+            }
+            if ((url.isEmpty() || refresh) && (drama.source.equals("dramawave") || drama.source.equals("moboreels"))) {
+                Matcher context = Pattern.compile("const refreshSourceContextToken = (\"(?:\\\\.|[^\"\\\\])*\")\\s*;").matcher(page);
+                if (!context.find()) throw new IOException("Обновление видео недоступно");
+                String token = (String) new JSONTokener(context.group(1)).nextValue();
+                String[] parts = token.split("\\.");
+                if (parts.length != 2) throw new IOException("Некорректные данные сериала");
+                JSONObject metadata = new JSONObject(new String(Base64.decode(parts[0], Base64.URL_SAFE | Base64.NO_WRAP), StandardCharsets.UTF_8));
+                if (metadata.optLong("movie_id") <= 0 || !drama.id.equals(metadata.optString("source_book_id"))
+                        || !drama.source.equals(metadata.optString("source_app_name"))) throw new IOException("Источник вернул другой сериал");
+                String path = Uri.parse(detail).getPath();
+                JSONObject updated = new JSONObject(get("https://nartodrama.com/e/rs" + path + "/" + number
+                        + "/refresh-source?lang=ru-RU&force=1&rs_ctx=" + URLEncoder.encode(token, "UTF-8")));
+                if (!updated.optBoolean("ok") || updated.optInt("episode_number") != number
+                        || updated.optLong("movie_id") != metadata.optLong("movie_id")) throw new IOException("Видео недоступно");
+                url = updated.optString("play_url", "");
+            }
+            Uri uri = Uri.parse(url);
+            if (!(drama.source.equals("dramawave") && safeHost(uri, "stream.narto-drama.com"))
+                    && !(drama.source.equals("dramabox") && safeHost(uri, "dramabox-stream.narto-drama.com"))
+                    && !(drama.source.equals("dramawave") && uri.getHost() != null
+                    && uri.getHost().matches("video-v[0-9]+\\.mydramawave\\.com") && safeHost(uri, uri.getHost()))
+                    && !(drama.source.equals("moboreels") && uri.getHost() != null
+                    && uri.getHost().matches("moboreels-e[0-9]+\\.(?:narto-drama\\.com|nartodrama-api\\.online)")
+                    && safeHost(uri, uri.getHost())))
+                throw new IOException("Неизвестный адрес видео");
+            return url;
+        } catch (JSONException | ClassCastException | IllegalArgumentException e) { throw new IOException("Некорректный адрес видео", e); }
     }
 
     static boolean matches(VibeSource.Drama drama) {
@@ -81,7 +135,10 @@ public final class NartoSource {
     }
 
     private static String detailUrl(VibeSource.Drama drama) throws IOException {
-        if (!matches(drama)) throw new IOException("Некорректный сериал");
+        if (drama == null || !("dramawave".equals(drama.source) || "dramabox".equals(drama.source) || "moboreels".equals(drama.source))) throw new IOException("Неизвестный источник");
+        Uri uri = Uri.parse(drama.slug);
+        if (!safeHost(uri, "edge.narto-drama.com") || !"/search/import".equals(uri.getPath())
+                || !drama.source.equals(uri.getQueryParameter("provider")) || !drama.id.equals(uri.getQueryParameter("book_id"))) throw new IOException("Некорректный сериал");
         HttpURLConnection c = (HttpURLConnection) new URL(drama.slug).openConnection();
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(15000); c.setReadTimeout(20000);
@@ -104,6 +161,7 @@ public final class NartoSource {
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(15000); c.setReadTimeout(30000);
         c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36");
+        if (url.startsWith("https://nartodrama.com/e/rs/")) c.setRequestProperty("Accept", "application/json");
         try {
             if (c.getResponseCode() != 200) throw new IOException("Источник вернул HTTP " + c.getResponseCode());
             try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {

@@ -20,16 +20,17 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class CatalogParsingTest {
-    @Test public void curatedReelShortDoesNotRequireScraping() throws Exception {
+    @Test public void referenceReelShortMetadataDoesNotRequireScraping() {
         int count = 0;
-        for (VibeSource.Drama drama : ReelSource.loadCatalog()) {
+        for (VibeSource.Drama drama : ReelSource.referenceTitles()) {
             assertEquals("www.reelshort.com", Uri.parse(drama.slug).getHost());
-            List<VibeSource.Episode> episodes = ReelSource.episodes(drama);
-            count += episodes.size();
-            for (VibeSource.Episode entry : episodes) assertFalse(EpisodeRoutes.nativePlayer(drama, entry));
+            count += ReelSource.total(drama);
+            assertTrue(ReelSource.paidStart(drama) > 0);
+            assertFalse(EpisodeRoutes.nativePlayer(drama, new VibeSource.Episode(1, true)));
         }
         assertEquals(586, count);
-        assertEquals(1, ReelSource.search("крестный", 1).size());
+        assertTrue(ReelSource.referenceTitles().stream().anyMatch(
+                drama -> OfficialCatalog.normalize(drama.title).contains("крестный")));
     }
 
     @Test public void officialCardsRequireOriginAndIdentity() {

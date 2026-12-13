@@ -7,8 +7,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-/** The sole ordering used by the grid, resume, manual marks, swipes and auto-next.
- * Numbers are identifiers, not positions. Catalog declarations never grant playback. */
 final class WatchOrder {
     final Map<Integer, VibeSource.Episode> entries;
     final List<Integer> numbers;
@@ -18,26 +16,36 @@ final class WatchOrder {
         numbers = Collections.unmodifiableList(new ArrayList<>(entries.keySet()));
     }
 
-    static WatchOrder forTitle(VibeSource.Drama drama, EpisodeFiles files) {
-        return select(drama, OpenFilms.episodes(drama), files.index(drama));
+    static WatchOrder forTitle(VibeSource.Drama drama) {
+        if (PublishedEpisodes.supports(drama.source)) {
+            return published(drama, PublishedEpisodes.bundled(drama));
+        }
+        return select(drama, OpenFilms.episodes(drama));
     }
 
-    static WatchOrder select(VibeSource.Drama drama, List<VibeSource.Episode> candidates,
-                             List<VibeSource.Episode> local) {
+    static WatchOrder select(VibeSource.Drama drama, List<VibeSource.Episode> candidates) {
         TreeMap<Integer, VibeSource.Episode> playable = new TreeMap<>();
         for (VibeSource.Episode row : candidates) {
             if (EpisodeRoutes.nativePlayer(drama, row)) playable.put(row.number, row);
         }
-        for (VibeSource.Episode row : local) {
-            if (row.number > 0 && row.number <= EpisodeIndex.MAX) playable.put(row.number, row);
-        }
         return new WatchOrder(playable);
+    }
+
+    static WatchOrder published(VibeSource.Drama drama, List<Integer> published) {
+        TreeMap<Integer, VibeSource.Episode> online = new TreeMap<>();
+        if (PublishedEpisodes.supports(drama.source)) {
+            for (int number : published) {
+                if (number > 0 && number <= EpisodeIndex.MAX) {
+                    online.put(number, new VibeSource.Episode(number, false));
+                }
+            }
+        }
+        return new WatchOrder(online);
     }
 
     int resume(int previous, boolean finished, Set<String> watched) {
         if (numbers.isEmpty()) return 0;
         if (!finished && entries.containsKey(previous)) return previous;
-        // A stale position can point to an episode no longer provided, or to a removed file.
         for (int number : numbers) {
             if (number > previous && !watched.contains(Integer.toString(number))) return number;
         }
@@ -51,7 +59,6 @@ final class WatchOrder {
     }
 
     String heading(int number) {
-        // “91 of 2” is misleading for a pair of user-linked episodes numbered 5 and 91.
         boolean contiguous = !numbers.isEmpty() && numbers.get(numbers.size() - 1) == numbers.size();
         return "Серия " + number + (contiguous ? " из " + numbers.size() : "");
     }

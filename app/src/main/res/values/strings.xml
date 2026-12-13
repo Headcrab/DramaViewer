@@ -3,4 +3,6 @@
     <string name="downloads_total">Готово: %1$d · %2$s</string>
     <string name="episode_count">Серий: %1$d</string>
     <string name="episode_count_downloadable">Серий: %1$d · Можно скачать</string>
+    <string name="resume_episode">Продолжить · серия %1$d</string>
+    <string name="play_episode">Смотреть · серия %1$d</string>
 </resources>

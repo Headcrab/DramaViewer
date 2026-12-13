@@ -14,7 +14,10 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 
 /** Read-only, user-selected local videos. Never interprets a catalog URL as a device file. */
@@ -24,10 +27,23 @@ final class EpisodeFiles {
             "video/quicktime", "video/3gpp", "video/x-m4v"};
     private final SharedPreferences values;
     private final ContentResolver resolver;
+    private volatile Set<String> granted = Collections.emptySet();
 
     EpisodeFiles(Context context) {
         values = context.getSharedPreferences("episode_files_v1", Context.MODE_PRIVATE);
         resolver = context.getContentResolver();
+        refreshGrants();
+    }
+
+    /** Only a grant from the system document picker makes a remembered URI eligible. */
+    void refreshGrants() {
+        Set<String> readable = new HashSet<>();
+        try {
+            for (android.content.UriPermission permission : resolver.getPersistedUriPermissions()) {
+                if (permission.isReadPermission()) readable.add(permission.getUri().toString());
+            }
+        } catch (SecurityException unavailable) { readable.clear(); }
+        granted = readable;
     }
 
     static Intent picker() {
@@ -73,30 +89,45 @@ final class EpisodeFiles {
         List<VibeSource.Drama> result = new ArrayList<>();
         for (String name : values.getAll().keySet()) if (name.startsWith("title:")) {
             VibeSource.Drama drama = parse(values.getString(name, ""));
-            if (drama != null && name.equals("title:" + key(drama))) result.add(drama);
+            if (drama != null && name.equals("title:" + key(drama)) && hasTitle(drama)) result.add(drama);
         }
         result.sort((a, b) -> a.title.compareToIgnoreCase(b.title));
         return result;
     }
 
     boolean hasTitle(VibeSource.Drama drama) {
-        return values.contains("title:" + key(drama));
+        return values.contains("title:" + key(drama)) && !index(drama).isEmpty();
     }
 
-    List<VibeSource.Episode> index(VibeSource.Drama drama) {
-        EpisodeIndex result = new EpisodeIndex();
+    int declared(VibeSource.Drama drama) {
         try {
-            result.declared(new JSONObject(values.getString("title:" + key(drama), "{}")).optInt("total"));
-        } catch (JSONException ignored) { /* A malformed entry has no playable index. */ }
+            int total = new JSONObject(values.getString("title:" + key(drama), "{}")).optInt("total");
+            return total >= 1 && total <= EpisodeIndex.MAX ? total : 0;
+        } catch (JSONException ignored) { return 0; }
+    }
+
+    // A stored total is metadata, never a list of playable episodes. Respect sparse numbers.
+    List<VibeSource.Episode> index(VibeSource.Drama drama) {
+        if (drama == null || OpenFilms.SOURCE.equals(drama.source)
+                || !values.contains("title:" + key(drama))) return Collections.emptyList();
+        String prefix = "file:" + key(drama) + ":";
+        EpisodeIndex result = new EpisodeIndex();
+        for (String name : values.getAll().keySet()) {
+            if (!name.startsWith(prefix)) continue;
+            try {
+                int number = Integer.parseInt(name.substring(prefix.length()));
+                if (find(drama, number) != null) result.add(number, false, null);
+            } catch (NumberFormatException ignored) { /* Corrupt key: never invent an episode. */ }
+        }
         return result.build();
     }
 
     Uri find(VibeSource.Drama drama, int number) {
         if (drama == null || number <= 0 || number > EpisodeIndex.MAX || OpenFilms.SOURCE.equals(drama.source)) return null;
         String value = values.getString(entry(drama, number), "");
-        if (value.isEmpty()) return null;
+        if (value.isEmpty() || !granted.contains(value)) return null;
         Uri uri = Uri.parse(value);
-        return "content".equals(uri.getScheme()) && uri.getAuthority() != null ? uri : null;
+        return "content".equals(uri.getScheme()) && uri.getAuthority() != null && uri.getUserInfo() == null ? uri : null;
     }
 
     /** Called off the main thread only after the system picker returns an explicit selection. */
@@ -111,7 +142,9 @@ final class EpisodeFiles {
         }
         Uri previous = find(drama, number);
         resolver.takePersistableUriPermission(uri, READ);
-        int size = Math.max(total, index(drama).size());
+        refreshGrants();
+        if (!granted.contains(uri.toString())) throw new IOException("Android не сохранил право чтения");
+        int size = Math.max(total, declared(drama));
         boolean stored = values.edit().putString(entry(drama, number), uri.toString())
                 .putString("title:" + key(drama), describe(drama, size)).commit();
         if (!stored) {
@@ -138,5 +171,6 @@ final class EpisodeFiles {
         if (values.getAll().containsValue(uri.toString())) return;
         try { resolver.releasePersistableUriPermission(uri, READ); }
         catch (SecurityException ignored) { /* System grant already expired. */ }
+        refreshGrants();
     }
 }

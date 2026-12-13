@@ -16,23 +16,22 @@ Install over the existing app. Both the package ID and signing certificate must 
 
 ## Find and watch
 
-- **Каталог** (Catalog) opens on **Короткий метр** (Short films) on first launch. Scroll the source strip horizontally or switch between poster and list views. Search covers multiple catalogs. Clear the query to return to the selected one.
-- **Смотреть** (Watch) and unlocked episode numbers play inside DramaViewer using Media3. Title pages and player errors no longer launch browsers or other streaming apps. Episode selectors show 30 numbers per page.
-- **A padlock** means no compatible in-app video is available. If you have a permitted copy, tap its number and **Выбрать видео** (Choose video), or **Выбрать свой файл** for the suggested episode. Select a local video such as an MP4 in the Android document picker.
-- **Загрузки → Видео с устройства** (Downloads → Device videos) lists linked titles. Use the file icon in the player to replace or unlink a video without deleting the original. Re-select files after moving them. Codec support depends on the device.
-- **Player.** Tap for pause or full-screen controls, double-tap either edge to seek ten seconds, hold for 2× or swipe vertically to switch episodes. Optional auto-next does not switch from local playback to a network stream.
-- **Progress.** Resume from the home screen. Hold an episode number to mark or unmark it. Hold a poster or use the bookmark icon to save a title. Clearing history resets progress without removing bookmarks, downloads or linked videos.
+- **Что посмотреть** (Watch now) opens on the first launch after upgrading. It contains only supported in-app films and your linked videos. Later launches remember the selected shelf. Clear the search field to return from global search to that shelf.
+- **Episodes.** Tap «Смотреть» or a number. There are no locked placeholders or links to external players. If the only playable episodes are **5** and **91**, those are the numbers displayed. Swiping and auto-next move directly between them. Each page holds up to 30 available episodes.
+- **Your videos.** On a series card, tap **Добавить своё видео**, enter the episode number and tap **Выбрать видео**. Use Android’s file picker to select your local video, such as an MP4. Codec support depends on the device. Linked videos appear under **Что посмотреть** and **Загрузки → Видео с устройства**. The file icon in the player lets you replace or unlink a file without deleting the original.
+- **Controls.** Tap to toggle playback or reveal fullscreen controls. Double-tap near an edge to seek 10 seconds, hold for 2× speed, or swipe vertically to move between episodes. Optional auto-next will not start streaming after a local video.
+- **Progress.** The player remembers your position. Hold an episode number to toggle watched status. Tap the bookmark icon or hold a poster to save the title. Clearing history resets positions and watched markers but retains bookmarks, local associations and downloads.
 
 ## Catalogs and availability
 
-| Catalog | Coverage |
+| Shelf | Access |
 | --- | --- |
-| [Короткий метр](docs/open-films.md) | Four titles, six Blender Foundation videos with native playback and verified downloads. |
-| VibeShort | Requires an explicit free flag and a compatible first-party media address, rechecked at playback. Availability is not guaranteed. |
-| Иви, Сторис, ShortMax, MoboReels, DramaWave | Catalogs and episode indexes, not native streams. You may associate a device video with a known episode. |
-| ReelShort | Eight manually indexed titles with 519 numbered episodes. No automated page collection or native streams from this provider. |
+| [Короткий метр](docs/open-films.md) | Four titles, six Blender Foundation videos. In-app streaming and verified downloads. |
+| Иви, Сторис, MoboReels, DramaWave | Network catalogs for search and bookmarks. No provider video streams. |
+| VibeShort, ShortMax | Three and six manually checked references respectively, plus available cached cards. No automated episode or video requests. |
+| ReelShort | Eight manually curated titles, without scraping pages or video. |
 
-**An episode number does not grant playback rights.** Where a total is published, the index includes numbers beyond the preview. Index-only cards are labeled **Список серий**. The app does not bypass payments, logins or regional controls. A Russian title does not imply Russian audio. Streaming and downloading still require a network.
+**A catalog entry does not mean the video is available.** Cards without video say «Нет видео для просмотра в приложении» (No video available in the app) and show no episode grid or play button. Neither a count nor a free flag supplies a compatible stream. The app does not bypass payment, authentication or regional controls. A Russian title does not imply Russian audio. Streaming and downloading require a network.
 
 ## Offline viewing and data
 
@@ -59,4 +58,4 @@ Use JDK 17 or 21, Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_H
 - Live tests: `./gradlew -PverifySources testDebugUnitTest`. These need network access and download a 35 MB film. Provider responses may change.
 - Use a disposable Android device or emulator for `./gradlew connectedDebugAndroidTest`. Instrumented tests also require a network.
 
-[Release notes](docs/releases/0.21.1.md) · [Technical notes](memory/docs/project.md) · [Credits](docs/open-films.md)
+[Release notes](docs/releases/0.21.2.md) · [Technical notes](memory/docs/project.md) · [Credits](docs/open-films.md)

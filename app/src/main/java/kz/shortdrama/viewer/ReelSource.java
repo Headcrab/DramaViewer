@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Manually verified outbound references only. Do not scrape ReelShort's pages or player APIs. */
+/** Manually verified catalog references only. Do not scrape ReelShort's pages or player APIs. */
 public final class ReelSource {
     static final int PAGE_SIZE = 12;
     static final String HOME = "https://www.reelshort.com/ru";
@@ -20,7 +20,7 @@ public final class ReelSource {
             String id = slug.substring(slug.lastIndexOf('-') + 1);
             String url = HOME + "/movie/" + Uri.encode(slug);
             this.drama = new VibeSource.Drama(id, url, title, "",
-                    "Русский дубляж · " + total + " серий", "ru", "reelshort");
+                    "Русский дубляж", "ru", "reelshort");
             this.total = total;
         }
     }
@@ -68,9 +68,14 @@ public final class ReelSource {
         return result;
     }
 
+    static int total(VibeSource.Drama drama) {
+        for (Pick pick : PICKS) if (pick.drama.id.equals(drama.id)) return pick.total;
+        return 0;
+    }
+
     public static List<VibeSource.Episode> episodes(VibeSource.Drama drama) {
         EpisodeIndex result = new EpisodeIndex();
-        for (Pick pick : PICKS) if (pick.drama.id.equals(drama.id)) result.declared(pick.total);
+        result.declared(total(drama));
         return result.build();
     }
 }

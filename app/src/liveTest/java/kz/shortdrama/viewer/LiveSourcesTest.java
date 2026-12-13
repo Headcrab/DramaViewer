@@ -17,10 +17,6 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class LiveSourcesTest {
-    @Test public void shortMaxIncludesFinalEpisode() throws Exception {
-        check("shortmax", "64563", "https://shorttv.live/ru/drama/дубляжсердце-на-полной-скорости-64563", 36);
-    }
-
     @Test public void iviIncludesTitlesWithMoreEpisodesThanPreview() throws Exception {
         check("ivi", "probivaya-lyod", "https://www.ivi.tv/watch/probivaya-lyod", 70);
     }
@@ -39,15 +35,6 @@ public class LiveSourcesTest {
 
     @Test public void moboReelsUsesItsOwnCatalog() throws Exception {
         check("moboreels", "214902418", "https://www.moboreels.com/drama/214902418", 50);
-    }
-
-    @Test public void vibeShortMetadataAndGlobalSearch() throws Exception {
-        List<VibeSource.Drama> rows = VibeSource.catalog(1);
-        assertFalse(rows.isEmpty());
-        assertFalse(VibeSource.search("любовь", 1).isEmpty());
-        List<VibeSource.Episode> episodes = VibeSource.episodes(rows.get(0));
-        assertFalse(episodes.isEmpty());
-        System.out.println("vibeshort: titles=" + rows.size() + ", sample episodes=" + episodes.size());
     }
 
     @Test public void dramaWaveMetadataDoesNotPromisePlayback() throws Exception {

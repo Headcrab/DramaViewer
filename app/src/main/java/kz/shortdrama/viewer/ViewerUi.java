@@ -230,7 +230,7 @@ abstract class ViewerUi extends Activity {
                     : "sintel".equals(drama.id) ? R.drawable.art_sintel
                     : "bunny".equals(drama.id) ? R.drawable.art_bunny : R.drawable.art_tears;
             cover.setImageResource(art);
-        } else if ("reelshort".equals(drama.source) && drama.coverUrl.isEmpty()) {
+        } else if (drama.coverUrl.isEmpty() || ReferenceCards.supports(drama.source)) {
             fallback.setVisibility(View.GONE);
             TextView print = text(drama.title, 20, Color.WHITE, true);
             print.setTypeface(Typeface.DEFAULT_BOLD);

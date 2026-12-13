@@ -35,11 +35,16 @@ import static org.junit.Assert.*;
 @UnstableApi
 @RunWith(AndroidJUnit4.class)
 public class PlaybackTest {
-    @Test public void catalogAndSearchReturnItems() throws Exception {
-        List<VibeSource.Drama> catalog = VibeSource.catalog(1);
+    @Test public void manualCardsRemainSearchableWithoutMediaRequests() {
+        List<VibeSource.Drama> catalog = ReferenceCards.titles("vibeshort", null);
         assertFalse(catalog.isEmpty());
-        assertTrue(catalog.get(0).id.matches("[0-9]+"));
-        assertFalse(VibeSource.search("любовь", 1).isEmpty());
+        boolean found = false;
+        for (VibeSource.Drama title : catalog) {
+            assertTrue(title.id.matches("[0-9]+"));
+            if (OfficialCatalog.normalize(title.title).contains("любовь")) found = true;
+            assertFalse(EpisodeRoutes.nativePlayer(title, new VibeSource.Episode(1, true)));
+        }
+        assertTrue(found);
     }
 
     @Test public void globalSearchIncludesBundledFilms() {

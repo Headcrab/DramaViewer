@@ -8,9 +8,10 @@ Search for short dramas by their Russian titles, save bookmarks and resume playb
 
 ## Install and update
 
-1. Sign in to GitHub with access to the [private repository](https://github.com/Headcrab/DramaViewer) and open [release 0.21.6](https://github.com/Headcrab/DramaViewer/releases/tag/v0.21.6).
-2. Under **Assets**, download `DramaViewer-0.21.6.apk`. Use the accompanying `SHA256SUMS` to check the file.
-3. Open the APK on your phone. If Android requests permission, grant it only to the app you used to open the file.
+1. Open the [latest stable release](https://github.com/Headcrab/DramaViewer/releases/latest). No GitHub account is required.
+2. Under **Assets**, download the `.apk` file. For [version 0.21.6](https://github.com/Headcrab/DramaViewer/releases/tag/v0.21.6), this is `DramaViewer-0.21.6.apk`. You don't need the **Source code** archives.
+3. To verify the APK, download `SHA256SUMS` from the same release. In the folder containing both files, run `shasum -a 256 -c SHA256SUMS` (macOS) or `sha256sum -c SHA256SUMS` (Linux). If the checksum doesn't match, do not install the APK.
+4. Open the APK on your phone. If Android requests permission, grant it only to the app you used to open the file.
 
 Install **over the existing app**. If the signatures conflict, keep the installed version. Uninstalling deletes your local bookmarks, history and downloads.
 
@@ -21,15 +22,17 @@ Install **over the existing app**. If the signatures conflict, keep the installe
 | Shelf | Playback |
 | --- | --- |
 | Что посмотреть (Watch now) and [Короткий метр (Short films)](docs/open-films.md) | Four titles with six Blender Foundation videos. All six support in-app playback and downloads. |
-| VibeShort, ReelShort, DramaWave, MoboReels, ShortMax | Tap a number in the episode grid to open the built-in player. Tap «Продолжить просмотр» in the catalog to resume from your saved position. |
-| [Иви](https://www.ivi.tv/shorts) and [Сторис](https://stories.show/serials/collections/teper-besplatno) | Tap an episode or «Смотреть в приложении» to use the official player inside DramaViewer via Android System WebView. Without a direct link, choose the episode in the player. Tap ↻ if Stories shows its catalog after onboarding. Progress stays with the provider. |
+| VibeShort, ReelShort, DramaWave, MoboReels, ShortMax | Tap an episode number to open the built-in player. If the video is available, tap «Продолжить просмотр» in the catalog to resume from your saved position. |
+| [Иви](https://www.ivi.tv/shorts) and [Сторис](https://stories.show/serials/collections/teper-besplatno) | Tap an episode or «Смотреть в приложении» to use the official player inside DramaViewer via Android System WebView. Without a direct link, choose the episode in the player. Tap ↻ if Stories shows its catalog after onboarding. Playback progress does not sync to DramaViewer. |
 
-The app caches episode lists. Video availability and audio language depend on the source. MoboReels uses the same catalog as 0.20.4, so the selection may differ from the website. Earlier bookmarks work when the matching edition is available.
+On Иви and Сторис title pages, **«Такое же название»** (Same title) opens a matching title inside DramaViewer. Matches come from loaded and built-in catalogs. The story and episode numbers may differ. On the Иви pages for «Пробивая лёд», «Сделка с ребёнком миллиардера» and «Развод с миллиардером», **«Открыть сайт»** (Open website) takes you to an external browser or another app. EN indicates an English-language page.
+
+**An episode number does not guarantee playback.** The app caches episode lists. Video availability and audio language depend on the source. Иви and Сторис may require sign-in or a subscription. The DramaWave and MoboReels selections come from a third-party service, Narto Drama, and may differ from the official catalogs. Earlier bookmarks work when the matching edition is available.
 
 ## Search, controls and progress
 
 - **Search** covers all sources. Clear the field to return to the selected shelf. The app remembers your choice between sessions.
-- **Player controls.** Tap to pause or resume, or to show controls in fullscreen mode. Double-tap the left or right half to seek back or forward 10 seconds. Hold to play at 2× speed.
+- **Built-in player controls.** Tap to pause or resume, or to show controls in fullscreen mode. Double-tap the left or right half to seek back or forward 10 seconds. Hold to play at 2× speed.
 - **Episodes** follow the numbered list. Swipe up for the next episode or down for the previous one. You can enable auto-next separately. After a downloaded video, auto-next only plays another downloaded episode.
 - **Watch history.** Hold an episode number in the in-app playback grid to toggle its watched status. Clearing history resets playback positions and watched marks while keeping bookmarks and downloads.
 
